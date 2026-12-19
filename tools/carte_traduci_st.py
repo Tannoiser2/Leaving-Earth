@@ -6,6 +6,7 @@ import numpy as np
 import cv2
 from PIL import ImageDraw
 from PIL import Image
+sys.argv_extra = sys.argv[3:]
 sys.argv = sys.argv[:3]
 import carte_traduci as T
 from carte_traduci import carica, salva, cancella, colore_testo, scrivi, maschera_luce, sfuma, a_capo, riempi
@@ -269,8 +270,237 @@ def caratteristiche():
                 scrivi(im, vb, ['VALORE SULLA', 'TERRA:'], 'mono', col, allinea='d')
             salva(im, f'caratteristiche/{l}_{k}.webp')
 
+
+# ======================================================================= luoghi (720 x 720)
+from carte_traduci import fondo_moda
+from pannelli_luogo import pannelli as trova_pannelli
+
+def colore_scritta(im, box):
+    """il colore delle scritte: quello (fra i più scuri e i più chiari) più lontano dal fondo"""
+    x0, y0, x1, y1 = [int(v) for v in box]
+    a = np.array(im)[y0:y1, x0:x1].reshape(-1, 3).astype(int)
+    lum = a.mean(axis=1)
+    fondo = np.median(lum)
+    scuri = a[lum <= np.percentile(lum, 3)]
+    chiari = a[lum >= np.percentile(lum, 97)]
+    if abs(fondo - scuri.mean()) >= abs(chiari.mean() - fondo):
+        return tuple(int(v) for v in scuri.mean(axis=0))
+    return tuple(int(v) for v in chiari.mean(axis=0))
+
+def etichetta(im, box, t, rot=0, al='s'):
+    col = colore_scritta(im, box)
+    im = cancella(im, box, soglia=50, dil=3)
+    scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None)
+    return im
+
+def riquadro_testo(im, box, righe, icona=0, al='s'):
+    x0, y0, x1, y1 = box
+    b = (x0 + 7 + icona, y0 + 6, x1 - 7, y1 - 6)
+    f = fondo_moda(im, b)
+    col = (30, 26, 22) if sum(f) / 3 > 128 else (236, 230, 220)
+    riempi(im, b, f)
+    scrivi(im, b, righe, 'mono', col, allinea=al)
+    return im
+
+def esplora_fino(im, box, n):
+    x0, y0, x1, y1 = box
+    w = x1 - x0
+    im = riquadro_testo(im, (x0, y0, x0 + int(0.46 * w), y1), ['ESPLORA', 'FINO A'], al='d')
+    im = riquadro_testo(im, (x0 + int(0.55 * w), y0, x1, y1), ['CARATT.', 'PRESENTI' if n > 1 else 'PRESENTE'])
+    return im
+
+FISSI_ST = {
+    'orbita_terrestre': ((244, 306, 456, 420), ['ORBITA', 'TERRESTRE'], [((384, 70, 495, 116), 'INTERNO', 0, 's'), ((384, 134, 502, 180), 'ESTERNO', 0, 's'),
+        ((58, 125, 104, 340), 'ORBITA MARTE', 270, 'c'), ((126, 125, 170, 345), 'SORVOLO MARTE', 270, 'c'),
+        ((560, 232, 650, 355), ['ORBITA', 'LUNARE'], 90, 's'), ((560, 476, 650, 600), ['SORVOLO', 'LUNARE'], 90, 's'),
+        ((116, 585, 258, 668), ['CICLATORE', 'TERRA'], 0, 's'), ((386, 612, 505, 656), 'TERRA', 0, 's')]),
+    'terra': ((186, 306, 416, 364), ['TERRA'], [((388, 74, 602, 120), 'SUBORBITALE', 0, 's'), ((388, 136, 604, 182), 'ORBITA TERRESTRE', 0, 's')]),
+    'ciclatore_terra': ((210, 282, 496, 446), ['CICLATORE', 'TERRA'], [((176, 72, 318, 164), ['CICLATORE', 'MARTE'], 0, 'd'),
+        ((596, 128, 640, 370), 'ORBITA TERRESTRE', 90, 'c')]),
+    'ciclatore_marte': ((214, 290, 490, 420), ['CICLATORE', 'MARTE'], [((60, 125, 110, 330), 'ORBITA MARTE', 270, 'c'),
+        ((560, 195, 640, 335), ['CICLATORE', 'TERRA'], 90, 's'), ((118, 610, 215, 650), 'MARTE', 0, 's')]),
+    'sorvolo_lunare': ((236, 296, 470, 428), ['SORVOLO', 'LUNARE'], [((556, 120, 640, 245), ['ORBITA', 'TERRESTRE'], 90, 's'),
+        ((556, 385, 640, 510), ['ORBITA', 'LUNARE'], 90, 's'), ((116, 604, 210, 648), 'PERSO', 0, 's'), ((478, 604, 584, 648), 'LUNA', 0, 'd')]),
+    'orbita_lunare': ((236, 290, 470, 425), ['ORBITA', 'LUNARE'], [((388, 76, 616, 120), 'ORBITA TERRESTRE', 0, 's'), ((384, 610, 494, 654), 'LUNA', 0, 's')]),
+    'sorvolo_venere': ((236, 296, 470, 450), ['SORVOLO', 'DI VENERE'], [((214, 75, 322, 118), 'INTERNO', 0, 'd'),
+        ((506, 140, 648, 222), ['SORVOLO', 'GIOVE'], 0, 'd'), ((552, 400, 632, 512), ['ORBITA', 'VENERE'], 90, 's'),
+        ((232, 614, 320, 654), 'PERSO', 0, 'd'), ((468, 614, 584, 654), 'VENERE', 0, 'd')]),
+    'orbita_venere': ((242, 296, 470, 446), ['ORBITA', 'DI VENERE'], [((126, 78, 250, 120), 'INTERNO', 0, 's'), ((464, 78, 600, 120), 'ESTERNO', 0, 'd'),
+        ((388, 614, 524, 654), 'VENERE', 0, 's')]),
+    'sorvolo_marte': ((236, 296, 470, 430), ['SORVOLO', 'DI MARTE'], [((480, 76, 586, 118), 'INTERNO', 0, 'd'),
+        ((64, 64, 108, 330), 'SORVOLO GIOVE', 270, 'c'), ((578, 164, 650, 268), ['ORBITA', 'MARTE'], 90, 's'),
+        ((64, 500, 108, 590), 'PERSO', 270, 'c'), ((484, 606, 584, 650), 'MARTE', 0, 'd')]),
+    'orbita_marte': ((248, 306, 470, 440), ['ORBITA', 'DI MARTE'], [((68, 120, 112, 244), 'ESTERNO', 270, 'c'), ((212, 74, 318, 116), 'INTERNO', 0, 'd'),
+        ((562, 130, 640, 248), ['ORBITA', 'TERRESTRE'], 90, 's'), ((564, 398, 640, 528), ['CICLATORE', 'MARTE'], 90, 's'),
+        ((386, 610, 484, 652), 'MARTE', 0, 's')]),
+    'interno': ((244, 296, 460, 440), ['TRASFERIMENTO', 'PIANETI', 'INTERNI'], [((272, 80, 390, 122), 'CERERE', 0, 'd'),
+        ((68, 125, 148, 240), ['SORVOLO', 'MARTE'], 270, 's'), ((564, 128, 640, 250), ['ORBITA', 'VENERE'], 90, 's'),
+        ((68, 404, 148, 512), ['ORBITA', 'MARTE'], 270, 's'), ((564, 386, 640, 500), ['SORVOLO', 'VENERE'], 90, 's'),
+        ((232, 548, 324, 592), 'PERSO', 0, 'd'), ((444, 576, 598, 656), ['SORVOLO', 'MERCURIO'], 0, 'd'), ((94, 612, 322, 656), 'ORBITA TERRESTRE', 0, 's')]),
+    'sorvolo_mercurio': ((184, 290, 520, 440), ['SORVOLO', 'DI MERCURIO'], [((562, 400, 636, 570), ['ORBITA', 'MERCURIO'], 90, 's'),
+        ((68, 500, 112, 592), 'PERSO', 270, 'c'), ((414, 608, 578, 652), 'MERCURIO', 0, 'd')]),
+    'orbita_mercurio': ((184, 300, 520, 432), ['ORBITA', 'DI MERCURIO'], [((386, 74, 492, 118), 'INTERNO', 0, 's'), ((386, 610, 552, 654), 'MERCURIO', 0, 's')]),
+}
+
+NOME_ESP = {'luna': 'LUNA', 'marte': 'MARTE', 'venere': 'VENERE', 'cerere': 'CERERE', 'mercurio': 'MERCURIO', 'phobos': None,
+            'radiazione': ['RADIAZIONE', 'SOLARE'], 'suborbitale': ['VOLO', 'SUBORBITALE']}
+TESTA = {'luna': [((104, 72, 336, 112), 'ORBITA LUNARE', 0, 's')], 'marte': [((408, 72, 616, 112), 'ORBITA MARTE', 0, 's')],
+         'venere': [((404, 68, 632, 108), 'ORBITA VENERE', 0, 's')], 'cerere': [((404, 68, 516, 108), 'ESTERNO', 0, 's'), ((404, 604, 512, 644), 'INTERNO', 0, 's')],
+         'phobos': [((620, 120, 664, 336), 'ORBITA MARTE', 90, 'c')], 'mercurio': [((404, 72, 576, 152), ['ORBITA', 'MERCURIO'], 0, 's')],
+         'radiazione': [], 'suborbitale': [((404, 68, 632, 108), 'ORBITA TERRESTRE', 0, 's'), ((408, 600, 524, 640), 'TERRA', 0, 's')]}
+DISTR = (['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE'], 64)
+CO2 = (['ATMOSFERA DI CO2'], 64)
+# testi dei riquadri, nell'ordine in cui compaiono (numero = «esplora fino a N»); (righe, spazio per le icone a sinistra)
+PANNELLI = {
+    'luna': [[(['VEICOLO DISTRUTTO DA', 'VASTI OCEANI DI POLVERE'], 40)], [1], [1], [1]],
+    'marte': [[CO2, 2, (['UN DADO PER ASTRONAUTA', 'CON 1-2: INABILE'], 110)], [CO2, 2], [CO2, 2, (['UN DADO PER ASTRONAUTA', 'CON 1-2: INABILE'], 110)], [CO2, 3], [3]],
+    'venere': [[DISTR], [(['VASTE PALUDI PIENE DI VITA', 'ATMOSFERA DI CO2'], 116), 3],
+               [(['CALORE E PRESSIONE ESTREMI', 'UN DADO: CON 1-4 DANNO', 'A UN COMPONENTE A SCELTA'], 64), (['VEICOLO DISTRUTTO'], 110)], [DISTR], [DISTR], [DISTR]],
+    'cerere': [[1], [], [1], [1], [1]],
+    'phobos': [[1], [], [1], [1], [1]],
+    'mercurio': [[(['MINERALI PREZIOSI', 'CAMPIONE SULLA TERRA: $30'], 60)], [(['UN DADO PER ASTRONAUTA', 'CON 1: INABILE'], 104)], []],
+    'radiazione': [[(['NESSUNA RADIAZIONE', 'SIGNIFICATIVA'], 50)], [],
+                   [(['RADIAZIONE DI LIVELLO 2', 'UN DADO PER ASTRONAUTA:', 'CON 2 X ANNI O MENO, MALATO'], 56)],
+                   [(['RADIAZIONE DI LIVELLO 2', 'UN DADO PER ASTRONAUTA:', 'CON 2 X ANNI O MENO, MALATO'], 56)],
+                   [(['RADIAZIONE DI LIVELLO 1', 'UN DADO PER ASTRONAUTA:', 'CON ANNI O MENO, MALATO'], 56)]],
+    'suborbitale': [[(['IL VOLO SPAZIALE NON HA', 'EFFETTI SUGLI ESSERI UMANI'], 0)], [(['UN DADO PER ASTRONAUTA', 'CON 1-3: INABILE'], 50)],
+                    [(['UN DADO PER ASTRONAUTA', 'CON 1: INABILE'], 50)], [(['IL VOLO SPAZIALE NON HA', 'EFFETTI SUGLI ESSERI UMANI'], 0)]],
+}
+# riquadri che il riconoscimento automatico non trova
+PANNELLI_FISSI = {'radiazione_1': [(84, 300, 664, 580)]}
+TESTO_FISSO = {'radiazione_1': [(['RADIAZIONE DI LIVELLO 3', 'UN DADO PER ASTRONAUTA: CON 3 X', 'ANNI O MENO, MALATO. UN DADO PER', 'SONDA O CAPSULA: CON ANNI', 'O MENO, DANNEGGIATA'], 60)]}
+NOME_FISSO = {'phobos_1': None, 'cerere_1': (208, 320, 436, 384), 'mercurio_2': (156, 332, 492, 392),
+              'radiazione_0': (132, 248, 496, 372), 'radiazione_2': (132, 248, 496, 372), 'radiazione_3': (132, 248, 496, 372),
+              'radiazione_4': (132, 248, 496, 372), 'radiazione_1': (132, 160, 500, 276)}
+SUB_ALTO = ((152, 160, 584, 256), ['NIENTE AGGANCIO/SEPARAZIONE,', 'NIENTE RIPARAZIONI'])
+RETRO = {
+    'luna': ([((88, 76, 324, 112), 'ORBITA LUNARE', 0, 's')], (196, 292, 400, 352), (284, 408, 480, 444)),
+    'marte': ([((384, 76, 592, 112), 'ORBITA MARTE', 0, 's')], (200, 292, 392, 356), (288, 412, 480, 448)),
+    'venere': ([((380, 76, 608, 112), 'ORBITA VENERE', 0, 's')], (184, 296, 412, 360), (284, 428, 480, 464)),
+    'cerere': ([((388, 76, 504, 112), 'ESTERNO', 0, 's'), ((388, 612, 500, 648), 'INTERNO', 0, 's')], (184, 296, 416, 360), (292, 412, 480, 448)),
+    'phobos': ([((592, 136, 640, 344), 'ORBITA MARTE', 90, 'c')], None, (284, 416, 480, 452)),
+    'mercurio': ([((380, 80, 548, 156), ['ORBITA', 'MERCURIO'], 0, 's')], (136, 304, 464, 368), (284, 432, 476, 468)),
+    'radiazione': ([], (112, 308, 480, 424), (280, 496, 472, 532)),
+    'suborbitale': ([((384, 72, 612, 108), 'ORBITA TERRESTRE', 0, 's'), ((384, 608, 500, 648), 'TERRA', 0, 's')], (96, 304, 508, 420), (284, 488, 476, 524)),
+}
+SUB_ALTO_RETRO = (132, 164, 572, 260)
+
+def luoghi_st():
+    import os
+    for l, (nb, nome, et) in FISSI_ST.items():
+        im = carica(f'luoghi/st_{l}.webp')
+        for box, t, rot, al in et:
+            im = etichetta(im, box, t, rot, al)
+        col = colore_scritta(im, nb)
+        im = cancella(im, nb, soglia=55, dil=4)
+        scrivi(im, nb, nome, 'grassetto', col, spazio=3)
+        if l == 'terra':
+            im = riquadro_testo(im, (124, 428, 650, 612), ['NIENTE AGGANCIO/SEPARAZIONE,', 'ATMOSFERA DI CO2,', 'RIPARAZIONI GRATIS A FINE ANNO,', 'NON SI CONSUMA CIBO'], icona=10)
+        salva(im, f'luoghi/st_{l}.webp', 600)
+    for l, carte in PANNELLI.items():
+        for k, testi in enumerate(carte):
+            chiave = f'{l}_{k}'
+            src = os.path.join(T.ORIG, f'luoghi/st_{chiave}.webp')
+            pans = PANNELLI_FISSI.get(chiave) or trova_pannelli(src)
+            im = carica(f'luoghi/st_{chiave}.webp')
+            if l == 'suborbitale':
+                im = riquadro_testo(im, SUB_ALTO[0], SUB_ALTO[1])
+            # nome (davanti all'icona del pianeta, allineato a destra)
+            nb = NOME_FISSO.get(chiave, 0)
+            if nb == 0:
+                y0 = pans[0][1] if pans else 330
+                nb = {'mercurio': (146, y0 - 100, 494, y0 - 24), 'suborbitale': (114, 296, 530, 420)}.get(l, (190, y0 - 100, 428, y0 - 26))
+            if nb and NOME_ESP[l]:
+                col = colore_scritta(im, nb)
+                im = cancella(im, nb, soglia=55, dil=4)
+                scrivi(im, nb, NOME_ESP[l], 'grassetto', col, allinea='d', spazio=3)
+            for box, t, rot, al in TESTA[l]:
+                im = etichetta(im, box, t, rot, al)
+            testi = TESTO_FISSO.get(chiave, testi)
+            for box, t in zip(pans, testi):
+                if isinstance(t, int):
+                    im = esplora_fino(im, box, t)
+                else:
+                    im = riquadro_testo(im, box, t[0], t[1])
+            if len(pans) != len(testi):
+                print('attenzione: riquadri', chiave, len(pans), len(testi))
+            salva(im, f'luoghi/st_{chiave}.webp', 600)
+        teste, nb, ib = RETRO[l]
+        im = carica(f'luoghi/st_{l}_retro.webp')
+        for box, t, rot, al in teste:
+            im = etichetta(im, box, t, rot, al)
+        if nb and NOME_ESP[l]:
+            col = colore_scritta(im, nb)
+            im = cancella(im, nb, soglia=55, dil=4)
+            scrivi(im, nb, NOME_ESP[l], 'grassetto', col, allinea='d', spazio=3)
+        if l == 'suborbitale':
+            im = riquadro_testo(im, SUB_ALTO_RETRO, SUB_ALTO[1])
+        im = riquadro_testo(im, (ib[0] - 8, ib[1] - 6, ib[2] + 14, ib[3] + 6), ['INESPLORATO'])
+        salva(im, f'luoghi/st_{l}_retro.webp', 600)
+
+def avanzamenti_st():
+    pass
+
+def avanzamenti_st():
+    """le tessere avanzamento di Stations hanno un'impaginazione propria (720 x 465)"""
+    C = {
+        'rover': {'tit': 'ROVER', 'quando': [((278, 116, 640, 140), 'Si pescano 2 esiti a caso quando:'), ((278, 140, 680, 170), 'UN ROVER TENTA DI ESPLORARE')],
+                  'righe': [(175, 245), (262, 332), (350, 420)], 'lx': (282, 396), 'tx': (410, 678),
+                  'etich': [['2 SUCCESSI'], ['ALTRO'], ['MAGGIORE', '+ QUALSIASI']],
+                  'testi': [['ESPLORA UNA CARATT.,', "ROVER FERMO PER L'ANNO"], ['NIENTE DI FATTO,', "ROVER FERMO PER L'ANNO"], ['ROVER DANNEGGIATO']], 'n': 5, 'req': 'RIC. RILEVAMENTO'},
+        'sintesi': {'tit': 'SINTESI', 'quando': [((276, 568 - 465 + 0, 600, 588 - 465 + 4), 'Si pesca a inizio anno per:'),
+                                                ((276, 590 - 465, 708, 640 - 465), ['GENERATORE IN AMBIENTE CON CO2,', 'IDROPONICA CON ASTRONAUTA SANO'])],
+                    'righe': [(178, 248), (268, 338), (358, 428)], 'lx': (280, 402), 'tx': (418, 706),
+                    'etich': [['SUCCESSO'], ['FALLIMENTO', 'MINORE'], ['FALLIMENTO', 'MAGGIORE']],
+                    'testi': [['FA CIBO / CARBURANTE'], ['NIENTE DI FATTO'], ['GENERATORE/IDROPONICA', 'DANNEGGIATI']], 'n': 5, 'dy': 6, 'req': 'RIC. SUPPORTO VITALE'},
+        'shuttle': {'tit': 'SPACE SHUTTLE', 'quando': [((278, 1046 - 930, 640, 1068 - 930), 'Si pesca un esito quando:'),
+                                                       ((278, 1068 - 930, 610, 1100 - 930), 'SI ACCENDE SHUTTLE/DAEDALUS')],
+                    'righe': [(176, 246), (264, 334), (352, 422)], 'lx': (282, 398), 'tx': (412, 590),
+                    'etich': [['SUCCESSO'], ['FALLIMENTO', 'MINORE'], ['FALLIMENTO', 'MAGGIORE']],
+                    'testi': [['DÀ LA SPINTA,', 'SERBATOIO', 'CONSUMATO'], ['DANNEGGIATO,', 'TIENE IL SERB.,', 'NIENTE SPINTA'], ['ESPLOSIONE:', 'VEICOLO', 'DISTRUTTO']], 'n': 3, 'req': 'RIC. RIENTRO E ATLAS'},
+    }
+    for av, c in C.items():
+        im = carica(f'avanzamenti/{av}.webp')
+        im = im.resize((720, 465), Image.LANCZOS)
+        # titolo (solo se cambia) e «avanzamento»
+        if av == 'sintesi':
+            tb = (276, 28, 504, 88)
+            col = colore_scritta(im, tb)
+            f = fondo_moda(im, tb)
+            riempi(im, tb, f)
+            scrivi(im, tb, c['tit'], 'titolo', col, allinea='s')
+        sb = (278, 84, 450, 104)
+        col = colore_scritta(im, sb)
+        riempi(im, sb, fondo_moda(im, sb))
+        scrivi(im, sb, 'AVANZAMENTO', 'sotto', col, allinea='s', spazio=3)
+        for box, t in c['quando']:
+            col = colore_scritta(im, box)
+            riempi(im, box, fondo_moda(im, box))
+            scrivi(im, box, t, 'mono', col, allinea='s')
+        for (y0, y1), et, tt in zip(c['righe'], c['etich'], c['testi']):
+            lb = (c['lx'][0], y0 + 2, c['lx'][1], y1 - 2)
+            col = colore_scritta(im, lb)
+            riempi(im, lb, fondo_moda(im, lb))
+            scrivi(im, lb, et, 'mono', col)
+            tb = (c['tx'][0], y0 + 4, c['tx'][1], y1 - 4)
+            col = colore_scritta(im, tb)
+            riempi(im, tb, fondo_moda(im, tb))
+            scrivi(im, tb, tt, 'mono', col, allinea='s')
+        # riquadro di sinistra
+        dy = c.get('dy', 0)
+        rb = (6, 92, 62, 352)
+        col = colore_scritta(im, rb)
+        riempi(im, rb, fondo_moda(im, rb))
+        scrivi(im, (rb[0] + 10, rb[1], rb[2] - 10, rb[3]), c['req'], 'mono', col, ruota=90, dim=22)
+        for box, t in [((84, 106 + dy, 246, 132 + dy), 'SI PARTE CON'), ((84, 184 + dy, 246, 210 + dy), 'ESITI'), ((84, 262 + dy, 246, 286 + dy), 'SENZA ESITI:'),
+                       ((84, 286 + dy, 246, 342 + dy), ['SUCCESSO', 'AUTOMATICO'])]:
+            col = colore_scritta(im, box)
+            riempi(im, box, fondo_moda(im, box))
+            scrivi(im, box, t, 'mono', col)
+        salva(im, f'avanzamenti/{av}.webp')
+
 if __name__ == '__main__':
-    missioni()
-    componenti()
-    caratteristiche()
+    cosa = sys.argv_extra if hasattr(sys, 'argv_extra') else []
+    for c in (cosa or ['missioni', 'componenti', 'caratteristiche', 'luoghi_st']):
+        globals()[c]()
     print('fatto')

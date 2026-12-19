@@ -302,6 +302,39 @@ func _p_calcola(carico: Array, manovre: Array, dove_campione: int, req: Array, c
 				avz.append("atterraggio")
 			if r == "aero" and not avz.has("aerofrenata"):
 				avz.append("aerofrenata")
+	# Stations, equipaggi che passano un anno nello spazio: due astronauti (medici, si curano a vicenda),
+	# medicinali, cibo e supporto vitale (salute mentale e malattie uccidono chi resta inabile)
+	var medico := false
+	# Stations: un equipaggio può restare nello spazio a fine anno anche per un imprevisto: supporto vitale e un po' di cibo sempre
+	if R.st() and carico.has("astronauta") and anni == 0:
+		carico = carico.duplicate()
+		carico.append("cibo")
+		for a in ["supporto"]:
+			if not avz.has(a):
+				avz.append(a)
+	if R.st() and carico.has("astronauta") and anni >= 1:
+		carico = carico.duplicate()
+		if carico.count("astronauta") < 2:
+			carico.append("astronauta")
+			if carico.has("vostok"):
+				carico[carico.find("vostok")] = "apollo"
+		# una capsula Aldrin in più: tanti posti liberi (niente crolli per la salute mentale) e schermo dalla radiazione;
+		# al rientro brucia vuota, gli astronauti tornano nell'Apollo
+		if not carico.has("aldrin"):
+			carico.append("aldrin")
+		var ast := carico.count("astronauta")
+		for k in int(ceil(float(ast) / 5.0)) * anni:
+			carico.append("cibo")
+		carico.append("medicinali")
+		carico.append("medicinali")
+		medico = true
+		for a in ["supporto", "rientro"] if carico.has("apollo") else ["supporto"]:
+			if not avz.has(a):
+				avz.append(a)
+		for t in carico:
+			var rq2: String = Dati.COMPONENTI[t].req
+			if rq2 != "" and not avz.has(rq2):
+				avz.append(rq2)
 	var massa := 0
 	for t in carico:
 		massa += int(Dati.COMPONENTI[t].massa)
@@ -323,7 +356,7 @@ func _p_calcola(carico: Array, manovre: Array, dove_campione: int, req: Array, c
 		if not R.ha_av(g, a):
 			ricerca += R.costo_ricerca(a)
 	return {"carico": carico, "manovre": manovre, "carichi": carichi, "stadi": piano.stadi, "costo": costo,
-		"ricerca": ricerca, "avanzamenti": avz, "anni": anni, "campione_dopo": dove_campione}
+		"ricerca": ricerca, "avanzamenti": avz, "anni": anni, "campione_dopo": dove_campione, "medico": medico}
 
 func valuta(p: Dictionary) -> float:
 	if p.is_empty():
@@ -464,6 +497,14 @@ func gioca_turno() -> void:
 				fatto = true
 		if R.S.finita:
 			return
+		# 1b. cure e riparazioni in volo
+		for v in R.veicoli_di(g).duplicate():
+			if not R.S.veicoli.has(v) or v.luogo == "terra":
+				continue
+			if R.astronauti(v).any(func(a): return a.get("d", false)) and R.puo_curare(v):
+				R.cura(g, int(v.id))
+			if v.comp.any(func(c): return c.t != "astronauta" and c.get("d", false)) and R.puo_riparare(v):
+				R.ripara(g, int(v.id))
 		# 2. tecnologia aliena
 		if int(R.S.giocatori[g].get("alieni", 0)) > 0:
 			_usa_alieno()
@@ -567,7 +608,7 @@ func _costruisci() -> bool:
 	v.piano = {"missione": p.missione, "manovre": p.manovre, "carichi": p.carichi, "stadi": p.stadi, "i": 0,
 		"campione_dopo": p.campione_dopo, "rileva": p.get("rileva", []), "resta": p.get("resta", false),
 		"galileo": p.get("galileo", ""), "esploratore": p.get("esploratore", false), "campione_luogo": p.get("campione_luogo", ""),
-		"esperimento": p.get("esperimento", false)}
+		"esperimento": p.get("esperimento", false), "medico": p.get("medico", false)}
 	await _porta_avanti(v)
 	return true
 
@@ -604,6 +645,8 @@ func _collaudo(p: Dictionary) -> Dictionary:
 	return {}
 
 func _abilita_voluta(p: Dictionary) -> String:
+	if p.get("medico", false):
+		return "medico"
 	if p.get("esperimento", false) and R.S.espansioni.has("op"):
 		return "scienziato"
 	for m in p.manovre:
