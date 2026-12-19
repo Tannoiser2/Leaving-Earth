@@ -335,7 +335,19 @@ In più sono sempre in gioco il [b]Rilievo di vita extraterrestre[/b] (rivelare 
 [b]Caratteristiche.[/b] Molti luoghi hanno un mazzetto di caratteristiche. La carta del luogo dice quante ne possono essere presenti. Quando un veicolo con una sonda o capsula funzionante arriva con una manovra in un luogo [b]già rivelato[/b] che ha posto, può esplorare: si pesca una caratteristica (due con un pilota nel luogo, se ne tiene una). Ci sono condizioni locali (restano sul luogo: minerali che fanno valere i campioni, vita, cibo, grotte, polvere che distrugge il veicolo, terreno accidentato), punti (la carta va a chi l'ha scoperta) e reperti da raccogliere (meteoriti da vendere sulla Terra, un possibile fossile, un relitto, un oggetto alieno).
 
 [b]Rover.[/b] L'avanzamento costa $3 e ha cinque esiti. Un veicolo fatto solo di un rover può esplorare senza manovre una volta l'anno: si pescano due esiti; con due successi scopre una caratteristica, con un fallimento maggiore si guasta (e una volta riparato può riprovare)."""],
-	["26. Stations: imprese congiunte", """Le [b]imprese congiunte[/b] (ESA, IRI, OLA, USC) sono agenzie formate da più agenzie che si dividono dieci quote. In questa versione digitale non sono ancora disponibili: arriveranno in un aggiornamento. Tutto il resto di Stations è in gioco."""],
+	["26. Stations: imprese congiunte", """Le [b]imprese congiunte[/b] (ESA, IRI, OLA, USC) sono agenzie formate da più agenzie che si dividono [b]dieci quote[/b]. Non ci sono nel solitario.
+
+[b]Formarne una.[/b] Nel tuo turno paghi $10 (pulsante «Forma impresa» nel pannello della tua agenzia) e dividi le dieci quote con almeno un'altra agenzia, che deve accettare.
+
+[b]Usarla.[/b] L'impresa non ha turni propri né fondi annui (e non perde i soldi che avanzano). Nel tuo turno, se hai una quota, puoi usare i suoi soldi, componenti e veicoli (pulsante «Agisci» con il suo nome). Gli esiti si pescano dai [b]tuoi[/b] avanzamenti. Un'impresa non può ricercare né possedere quote di altre imprese.
+
+[b]Commercio.[/b] Con Stations commerciano solo le imprese e le agenzie che hanno una quota di un'impresa: solo fra loro si regalano soldi e componenti. Una quota si vende alla banca, o si compra dalla banca, per $1 a punto dell'impresa (per difetto); a zero punti la banca non compra.
+
+[b]Missioni.[/b] Quando un'impresa compie una missione nessuno riceve i $10. Un'impresa non può prendere una missione doppia se qualcuno ne ha già compiuta l'altra copia.
+
+[b]Scioglimento e fine.[/b] Chi possiede tutte le quote scioglie l'impresa e ne prende tutto; se le ha tutte la banca, tutto va perso. A fine partita i punti di ogni impresa si dividono fra gli azionisti, un decimo per quota (i decimi non si arrotondano).
+
+[b]Nella versione digitale.[/b] Gli azionisti del computer non mettono mai il veto sulle azioni con i beni dell'impresa, e accettano di entrare in un'impresa se ricevono almeno tre quote."""],
 	["27. Note sulla versione digitale", """• Il programma tiene segreti gli esiti sugli avanzamenti: vedi solo quanti sono, come nel gioco da tavolo.
 • Le carte dei luoghi esplorati da un solo giocatore restano coperte sul tavolo finché non vengono rivelate; chi le ha viste le ritrova descritte toccando il luogo (se gioca da solo su questo schermo, o sul proprio telefono).
 • Gli astronauti si comprano scegliendo la specialità; il nome è quello di una carta originale.

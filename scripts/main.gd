@@ -286,8 +286,9 @@ func comando(a: Dictionary, chi: int) -> void:
 		return
 	if azione_in_corso or R.occupato or R.S.finita:
 		return
-	if a.get("t", "") != "alieno" and R.g_corrente() != chi:
+	if a.get("t", "") != "alieno" and R.g_corrente() != chi and not (R.e_impresa(chi) and R.puo_agire(chi)):
 		return
+	R.S.attore = R.g_corrente()
 	azione_in_corso = true
 	var esito = null
 	match a.get("t", ""):
@@ -336,6 +337,16 @@ func comando(a: Dictionary, chi: int) -> void:
 			esito = R.usa_alieno(chi, a.scelta)
 		"dona":
 			esito = R.dona(chi, int(a.a), int(a.soldi), a.get("ids", []))
+		"forma_impresa":
+			esito = await R.forma_impresa(chi, str(a.j), int(a.socio), int(a.mie))
+			if int(esito) >= 0:
+				vista_g = int(esito)
+		"vendi_quota":
+			esito = R.vendi_quota(chi, int(a.j))
+		"compra_quota":
+			esito = R.compra_quota(chi, int(a.j))
+		"cedi_quote":
+			esito = R.cedi_quote(chi, int(a.a), int(a.j), int(a.n))
 		"fine_turno":
 			sel_veicolo = -1
 			modo = ""
@@ -1097,6 +1108,8 @@ func _colonna_sinistra(x: float, y: float, w: float, h: float) -> void:
 	var rh: float = clampf((h * 0.44 - 34) / maxf(1, n), 56, 78)
 	for i in n:
 		var g: Dictionary = R.S.giocatori[i]
+		if g.get("sciolta", false):
+			continue
 		var col := Carte.colore(g.agenzia)
 		var tocca: bool = R.g_corrente() == i and not R.S.finita
 		var r := _pan(p, 8, yy, w - 16, rh - 6, Color(0.13, 0.11, 0.09) if not tocca else Color(0.22, 0.17, 0.1), ORO if tocca else col.darkened(0.2), 3 if tocca else 1, 7)
@@ -1107,6 +1120,14 @@ func _colonna_sinistra(x: float, y: float, w: float, h: float) -> void:
 		r.add_child(cb)
 		_lab(r, 18, 4, w - 150, "%s · %s" % [Carte.nome_agenzia(g.agenzia), g.nome], 19, TESTO, font_m)
 		var info := "$%d  ·  %d veicoli  ·  %d missioni" % [int(g.soldi), R.veicoli_di(i).size(), g.missioni.size()]
+		if R.e_impresa(i):
+			var qq := []
+			for k in R.nazionali():
+				if R.quote_di(k, i) > 0:
+					qq.append("%s %d" % [Carte.nome_agenzia(R.S.giocatori[k].agenzia), R.quote_di(k, i)])
+			if R.quote_banca(i) > 0:
+				qq.append("banca %d" % R.quote_banca(i))
+			info = "$%d · quote: %s" % [int(g.soldi), ", ".join(qq)]
 		if g.morti.size() > 0:
 			info += "  ·  %d caduti" % g.morti.size()
 		_lab(r, 18, 30, w - 110, info, 16, GRIGIO)
@@ -1148,8 +1169,22 @@ func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 	_lab(testa, 12, 4, w - 150, "%s · %s" % [Carte.nome_agenzia(g.agenzia), Carte.paese(g.agenzia)], 22, CREMA, font_t)
 	_lab(testa, 12, 38, w - 150, g.nome + ("  (computer)" if tipo_g(vista_g) == "ia" else ""), 16, GRIGIO)
 	_lab(testa, w - 160, 2, 136, "$%d" % int(g.soldi), 40, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
-	# avanzamenti: la carta è il comando (clic = ricerca, $10)
 	var yy := 80.0
+	if R.e_impresa(vista_g):
+		_pannello_impresa(p, w, h, yy)
+		return
+	# imprese congiunte (Stations): formarne una, agire per quelle di cui si hanno quote
+	if R.st() and R.nazionali().size() > 1:
+		var mot := R.motivo_impresa(vista_g)
+		_btn(p, 8, yy - 4, 210, 34, "Forma impresa ($10)", func(): overlay = "impresa"; od = {"j": R.imprese_libere()[0] if not R.imprese_libere().is_empty() else "", "socio": -1, "mie": 5}; sporco = true, BTN, 15, mio and mot == "")
+		var bx := 226.0
+		for j in R.imprese_attive():
+			if R.quote_di(vista_g, j) > 0 and bx + 120 < w:
+				var jj: int = j
+				_btn(p, bx, yy - 4, 116, 34, "Agisci: " + R.S.giocatori[j].nome, func(): vista_g = jj; sel_veicolo = -1; sporco = true, BTN_OK, 15, true)
+				bx += 122
+		yy += 36
+	# avanzamenti: la carta è il comando (clic = ricerca, $10)
 	var gratis := int(g.get("gratis", 0))
 	_lab(p, 14, yy, w - 28, ("AVANZAMENTI  (partenza rapida: %d gratis, senza esiti)" % gratis) if gratis > 0 else "AVANZAMENTI  (clic per ricercare: $10)", 16, ORO, font_m)
 	yy += 26
@@ -1243,9 +1278,87 @@ func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 		_lab(p, 14, yy, w - 28, "Nessun veicolo: assemblane uno con i componenti del magazzino.", 16, GRIGIO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 
 ## questo schermo può agire per il giocatore g adesso?
+## pannello di un'impresa congiunta: quote, compravendita con la banca, magazzino e veicoli
+func _pannello_impresa(p: Control, w: float, h: float, yy: float) -> void:
+	var j := vista_g
+	var g: Dictionary = R.S.giocatori[j]
+	var io := R.g_corrente()
+	var mio := _posso(j)
+	_rtl(p, 14, yy, w - 28, 92, "Impresa congiunta: non ha turni né fondi annui e usa gli avanzamenti dell'azionista che agisce. Punti propri: [b]%s[/b] (divisi per quote a fine partita). Una quota vale alla banca [b]$%d[/b]." % [Regole.testo_punti(R._punti_propri(j)), R.prezzo_quota(j)], 16)
+	yy += 96
+	var righe := []
+	for k in R.nazionali():
+		righe.append("%s: %d" % [Carte.nome_agenzia(R.S.giocatori[k].agenzia), R.quote_di(k, j)])
+	righe.append("Banca: %d" % R.quote_banca(j))
+	_lab(p, 14, yy, w - 28, "QUOTE  ·  " + "  ·  ".join(righe), 16, ORO, font_m)
+	yy += 30
+	var bw: float = (w - 34) / 3.0
+	_btn(p, 8, yy, bw, 38, "Vendi una quota", func(): comando({"t": "vendi_quota", "j": j}, io), BTN, 15, _posso(io) and R.quote_di(io, j) > 0 and R.prezzo_quota(j) != 0)
+	_btn(p, 14 + bw, yy, bw, 38, "Compra una quota", func(): comando({"t": "compra_quota", "j": j}, io), BTN, 15, _posso(io) and R.quote_banca(j) > 0 and R.S.giocatori[io].soldi >= R.prezzo_quota(j))
+	_btn(p, 20 + 2 * bw, yy, bw, 38, "Torna alla tua agenzia", func(): vista_g = io if not R.e_impresa(io) else 0; sel_veicolo = -1; sporco = true, BTN_OK, 15)
+	yy += 48
+	_lab(p, 14, yy, w - 160, "MAGAZZINO SULLA TERRA", 16, ORO, font_m)
+	_btn(p, w - 150, yy - 6, 140, 34, "Negozio", func(): overlay = "negozio"; od = {}; sporco = true, BTN_OK, 16, mio)
+	yy += 30
+	var mx := 8.0
+	for c in g.magazzino:
+		if mx + 58 > w - 8:
+			break
+		var c0: Dictionary = c
+		_carta(p, mx, yy, 58, 93, Carte.componente(c0), func(): overlay = "componente"; od = {"c": c0}; sporco = true)
+		mx += 62
+	if g.magazzino.is_empty():
+		_lab(p, 14, yy + 20, w - 28, "Vuoto: si compra con i soldi dell'impresa.", 16, GRIGIO)
+	yy += 99
+	_btn(p, 8, yy, w - 16, 40, "Assembla un veicolo", func(): overlay = "assembla"; od = {}; scelti = {}; sporco = true, BTN, 17, mio and not g.magazzino.is_empty())
+	yy += 50
+	_lab(p, 14, yy, w - 28, "VEICOLI", 16, ORO, font_m)
+	yy += 26
+	for v in R.veicoli_di(j):
+		if yy + 40 > h - 4:
+			break
+		var vid := int(v.id)
+		var r := _pan(p, 8, yy, w - 16, 36, Color(0.15, 0.12, 0.09) if vid != sel_veicolo else Color(0.3, 0.22, 0.1), ORO, 1, 6)
+		_lab(r, 10, 6, w - 40, "%s  ·  massa %d" % [Dati.nome_luogo(v.luogo), R.massa(v)], 16, CREMA, font_m)
+		var bt := Button.new()
+		bt.flat = true
+		bt.size = r.size
+		bt.pressed.connect(func(): sel_veicolo = vid; sporco = true)
+		r.add_child(bt)
+		yy += 40
+
+func _ov_impresa(w: float, h: float) -> void:
+	var g := vista_g
+	var p := _finestra(w, h, 980, 600, "FORMA UN'IMPRESA CONGIUNTA  ·  costa $%d" % Dati.COSTO_IMPRESA)
+	_lab(p, 24, 64, 930, "Scegli l'impresa, l'agenzia con cui dividere le dieci quote e quante ne tieni. L'altra agenzia deve accettare. Chi ha quote può usare i beni dell'impresa nel proprio turno e commerciare con le altre agenzie che commerciano.", 17, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var x := 24.0
+	for jid in R.imprese_libere():
+		var jj: String = jid
+		_btn(p, x, 150, 160, 50, jj.to_upper(), func(): od.j = jj; sporco = true, BTN_OK if od.get("j", "") == jj else BTN, 20, true, ORO if od.get("j", "") == jj else GRIGIO)
+		x += 170
+	_lab(p, 24, 220, 300, "Socio:", 18, CREMA, font_m)
+	x = 24.0
+	for k in R.nazionali():
+		if k == g:
+			continue
+		var kk: int = k
+		_btn(p, x, 250, 200, 50, R.S.giocatori[k].nome, func(): od.socio = kk; sporco = true, BTN_OK if int(od.get("socio", -1)) == kk else BTN, 18, true, ORO if int(od.get("socio", -1)) == kk else GRIGIO)
+		x += 210
+	var mie := int(od.get("mie", 5))
+	_lab(p, 24, 330, 600, "Quote tue: %d  ·  quote del socio: %d" % [mie, 10 - mie], 20, ORO, font_m)
+	_btn(p, 24, 370, 120, 50, "- 1", func(): od.mie = maxi(1, mie - 1); sporco = true, BTN, 20, mie > 1)
+	_btn(p, 154, 370, 120, 50, "+ 1", func(): od.mie = mini(9, mie + 1); sporco = true, BTN, 20, mie < 9)
+	_btn(p, 24, 480, 360, 64, "Forma l'impresa", func():
+		var a := {"t": "forma_impresa", "j": od.j, "socio": int(od.socio), "mie": mie}
+		overlay = ""
+		comando(a, g), BTN_OK, 22, od.get("j", "") != "" and int(od.get("socio", -1)) >= 0)
+
 func _posso(g: int) -> bool:
 	if R == null or R.S.finita or azione_in_corso or R.occupato or ia_in_corso or not richiesta.is_empty():
 		return false
+	if R.e_impresa(g):
+		# un'impresa la manovra l'azionista di turno, se è umano
+		return R.puo_agire(g) and _posso(R.g_corrente())
 	if R.g_corrente() != g:
 		return false
 	if ospite:
@@ -1428,6 +1541,8 @@ func _overlay(w: float, h: float) -> void:
 			_ov_decisione(w, h)
 		"negozio":
 			_ov_negozio(w, h)
+		"impresa":
+			_ov_impresa(w, h)
 		"assembla":
 			_ov_assembla(w, h, false)
 		"carica":
@@ -1550,6 +1665,11 @@ func _ov_decisione(w: float, h: float) -> void:
 				var kk := int(k)
 				_carta(p, x, 110, 330, 462, Carte.caratteristica(l, kk), func(): _rispondi(kk))
 				x += 400
+		"accetta_impresa":
+			var p := _finestra(w, h, 820, 360, "%s: impresa congiunta" % nome, false)
+			_lab(p, 24, 70, 770, "%s propone di formare l'impresa %s: a te andrebbero %d quote su dieci (gratis). Con una quota puoi usare i beni dell'impresa e commerciare con le agenzie che commerciano; a fine partita ricevi la tua parte dei suoi punti." % [R.S.giocatori[int(r.da)].nome, str(r.impresa).to_upper(), int(r.quote)], 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+			_btn(p, 24, 260, 360, 64, "Accetta", func(): _rispondi(true), BTN_OK, 20)
+			_btn(p, 400, 260, 380, 64, "Rifiuta", func(): _rispondi(false), BTN, 20)
 		"costruisci":
 			var p := _finestra(w, h, 820, 360, "%s: montare l'habitat di superficie?" % nome, false)
 			_lab(p, 24, 70, 770, "Un meccanico in salute può montare ora l'habitat di superficie: diventa un habitat da 20 posti schermato dalla radiazione, ma non potrà più muoversi da qui.", 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)

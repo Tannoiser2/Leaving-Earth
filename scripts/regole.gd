@@ -158,6 +158,14 @@ func g_corrente() -> int:
 
 ## punti: missioni, gettoni (Stations, possono essere mezzi punti), caratteristiche, meno gli astronauti perduti
 func punti(g: int) -> float:
+	var t := _punti_propri(g)
+	if not e_impresa(g):
+		for j in S.giocatori.size():
+			if e_impresa(j) and not S.giocatori[j].get("sciolta", false):
+				t += _punti_propri(j) * float(quote_di(g, j)) / 10.0
+	return t
+
+func _punti_propri(g: int) -> float:
 	return punti_missioni(g) - penalita_morti(g)
 
 func penalita_morti(g: int) -> float:
@@ -310,10 +318,167 @@ func nello_spazio(l: String) -> bool:
 	return l != "terra"
 
 func ha_av(g: int, av: String) -> bool:
-	return S.giocatori[g].av.has(av)
+	return S.giocatori[_pav(g)].av.has(av)
 
 func esiti_su(g: int, av: String) -> int:
-	return S.giocatori[g].av.get(av, []).size()
+	return S.giocatori[_pav(g)].av.get(av, []).size()
+
+# =================================================================== imprese congiunte (Stations)
+func e_impresa(g: int) -> bool:
+	return g >= 0 and g < S.giocatori.size() and S.giocatori[g].get("impresa", false)
+
+func nazionali() -> Array:
+	return range(S.giocatori.size()).filter(func(i): return not e_impresa(i))
+
+func imprese_attive() -> Array:
+	return range(S.giocatori.size()).filter(func(i): return e_impresa(i) and not S.giocatori[i].get("sciolta", false))
+
+func quote_di(g: int, j: int) -> int:
+	if not e_impresa(j):
+		return 0
+	return int(S.giocatori[j].get("quote", {}).get(str(g), 0))
+
+func quote_banca(j: int) -> int:
+	return int(S.giocatori[j].get("quote", {}).get("banca", 0))
+
+## agenzia che può commerciare: un'impresa, o chi ha una quota di un'impresa
+func commerciante(g: int) -> bool:
+	if e_impresa(g):
+		return true
+	for j in imprese_attive():
+		if quote_di(g, j) > 0:
+			return true
+	return false
+
+## di chi sono gli avanzamenti usati: un'impresa usa quelli dell'azionista che agisce
+func _pav(g: int) -> int:
+	if e_impresa(g):
+		var a := int(S.get("attore", -1))
+		if a >= 0 and quote_di(a, g) > 0:
+			return a
+		for i in nazionali():
+			if quote_di(i, g) > 0:
+				return i
+	return g
+
+func imprese_libere() -> Array:
+	var usate := {}
+	for j in S.giocatori.size():
+		if e_impresa(j) and not S.giocatori[j].get("sciolta", false):
+			usate[S.giocatori[j].agenzia] = true
+	return Dati.IMPRESE.filter(func(x): return not usate.has(x.id)).map(func(x): return x.id)
+
+func motivo_impresa(g: int) -> String:
+	if not st():
+		return "solo con Stations"
+	if nazionali().size() < 2:
+		return "non nel solitario"
+	if e_impresa(g):
+		return "un'impresa non forma imprese"
+	if S.giocatori[g].soldi < Dati.COSTO_IMPRESA:
+		return "servono $%d" % Dati.COSTO_IMPRESA
+	if imprese_libere().is_empty():
+		return "non ci sono altre imprese"
+	return ""
+
+## forma un'impresa: $10, le dieci quote divise fra chi la forma e un'altra agenzia (che deve accettare)
+func forma_impresa(g: int, jid: String, socio: int, mie: int) -> int:
+	if motivo_impresa(g) != "" or not imprese_libere().has(jid) or socio == g or e_impresa(socio) or mie < 1 or mie > 9:
+		return -1
+	var si = await _chiedi(socio, {"tipo": "accetta_impresa", "da": g, "impresa": jid, "quote": 10 - mie})
+	if not si:
+		_log("%s rifiuta di entrare nell'impresa %s." % [_nome(socio), jid.to_upper()], g)
+		return -1
+	var info: Dictionary = {}
+	for x in Dati.IMPRESE:
+		if x.id == jid:
+			info = x
+	S.giocatori[g].soldi -= Dati.COSTO_IMPRESA
+	S.giocatori.append({
+		"nome": info.nome, "agenzia": jid, "tipo": "impresa", "impresa": true,
+		"soldi": 0, "av": {}, "scoperto": {}, "magazzino": [], "morti": [], "missioni": [],
+		"visti": {}, "slot": -1, "gratis": 0, "quote": {str(g): mie, str(socio): 10 - mie},
+	})
+	S.azioni_turno += 1
+	_log("%s forma l'impresa congiunta %s con %s: %d quote a %s, %d a %s." % [_nome(g), info.nome, _nome(socio), mie, _nome(g), 10 - mie, _nome(socio)], g)
+	cambiato.emit()
+	return S.giocatori.size() - 1
+
+## prezzo di una quota alla banca: $1 per punto dell'impresa (per difetto)
+func prezzo_quota(j: int) -> int:
+	return int(floor(_punti_propri(j)))
+
+func vendi_quota(g: int, j: int) -> bool:
+	if quote_di(g, j) <= 0 or prezzo_quota(j) == 0 or S.giocatori[g].soldi + prezzo_quota(j) < 0:
+		return false
+	S.giocatori[j].quote[str(g)] = quote_di(g, j) - 1
+	S.giocatori[j].quote["banca"] = quote_banca(j) + 1
+	S.giocatori[g].soldi += prezzo_quota(j)
+	_log("%s vende una quota di %s alla banca per $%d." % [_nome(g), _nome(j), prezzo_quota(j)], g)
+	_controlla_imprese()
+	cambiato.emit()
+	return true
+
+func compra_quota(g: int, j: int) -> bool:
+	if e_impresa(g) or quote_banca(j) <= 0 or S.giocatori[g].soldi < prezzo_quota(j):
+		return false
+	S.giocatori[j].quote["banca"] = quote_banca(j) - 1
+	S.giocatori[j].quote[str(g)] = quote_di(g, j) + 1
+	S.giocatori[g].soldi -= prezzo_quota(j)
+	_log("%s compra una quota di %s dalla banca per $%d." % [_nome(g), _nome(j), prezzo_quota(j)], g)
+	_controlla_imprese()
+	cambiato.emit()
+	return true
+
+## cede quote a un'altra agenzia nazionale (di solito in cambio di soldi, con dona)
+func cedi_quote(g: int, a: int, j: int, n: int) -> bool:
+	if n <= 0 or quote_di(g, j) < n or e_impresa(a) or a == g:
+		return false
+	S.giocatori[j].quote[str(g)] = quote_di(g, j) - n
+	S.giocatori[j].quote[str(a)] = quote_di(a, j) + n
+	_log("%s cede %d quote di %s a %s." % [_nome(g), n, _nome(j), _nome(a)], g)
+	_controlla_imprese()
+	cambiato.emit()
+	return true
+
+## chi possiede tutte le quote scioglie l'impresa e ne prende tutto; se le ha la banca, tutto va perso
+func _controlla_imprese() -> void:
+	for j in imprese_attive():
+		var padrone := -2
+		if quote_banca(j) >= 10:
+			padrone = -1
+		for i in nazionali():
+			if quote_di(i, j) >= 10:
+				padrone = i
+		if padrone == -2:
+			continue
+		var imp: Dictionary = S.giocatori[j]
+		imp.sciolta = true
+		if padrone >= 0:
+			var p: Dictionary = S.giocatori[padrone]
+			p.soldi += int(imp.soldi)
+			p.magazzino.append_array(imp.magazzino)
+			p.missioni.append_array(imp.missioni)
+			p.morti.append_array(imp.morti)
+			p.gettoni = float(p.get("gettoni", 0.0)) + float(imp.get("gettoni", 0.0))
+			if not p.has("caratt"):
+				p.caratt = []
+			p.caratt.append_array(imp.get("caratt", []))
+			for v in S.veicoli:
+				if int(v.g) == j:
+					v.g = padrone
+			_log("%s possiede tutte le quote: l'impresa %s si scioglie e passa a lei." % [_nome(padrone), imp.nome])
+		else:
+			for v in S.veicoli.duplicate():
+				if int(v.g) == j:
+					S.veicoli.erase(v)
+			_log("La banca possiede tutte le quote: l'impresa %s si scioglie." % imp.nome)
+		imp.soldi = 0
+		imp.magazzino = []
+		imp.missioni = []
+		imp.morti = []
+		imp.gettoni = 0.0
+		imp.caratt = []
 
 ## probabilità di successo stimata della prossima pesca (per l'interfaccia e l'IA):
 ## se l'avanzamento ha esiti, conta come un mazzo medio; se l'ultimo è scoperto lo si conosce
@@ -343,6 +508,7 @@ func _pesca_mazzo() -> String:
 ## pesca un esito da un avanzamento e chiede se pagare per toglierlo.
 ## Ritorna "S", "m" o "M" (già modificato dalle abilità se `modifica` lo dice).
 func _esito(g: int, av: String, contesto: String, modifica := "") -> String:
+	g = _pav(g)
 	var p: Dictionary = S.giocatori[g]
 	if not p.av.has(av):
 		# componente ricevuto da un altro: l'avanzamento arriva gratis con tutti gli esiti
@@ -403,6 +569,7 @@ func _esito(g: int, av: String, contesto: String, modifica := "") -> String:
 	return e
 
 func _chiedi(g: int, r: Dictionary):
+	g = _pav(g)
 	if decisore.is_valid():
 		return await decisore.call(g, r)
 	return _default(r)
@@ -427,6 +594,8 @@ func _default(r: Dictionary):
 			return r.scelte[0]
 		"costruisci":
 			return true
+		"accetta_impresa":
+			return int(r.quote) >= 3
 	return null
 
 func _dai_avanzamento(g: int, av: String, senza_esiti: bool) -> void:
@@ -438,6 +607,8 @@ func _dai_avanzamento(g: int, av: String, senza_esiti: bool) -> void:
 
 # =================================================================== azioni
 func puo_agire(g: int) -> bool:
+	if e_impresa(g):
+		return not S.finita and S.fase == "turni" and not occupato and not S.giocatori[g].get("sciolta", false) and quote_di(g_corrente(), g) > 0
 	return not S.finita and S.fase == "turni" and g_corrente() == g and not occupato
 
 ## "" se l'avanzamento si può ricercare, altrimenti il motivo
@@ -445,6 +616,8 @@ func motivo_ricerca(g: int, av: String) -> String:
 	var p: Dictionary = S.giocatori[g]
 	if not Dati.AVANZAMENTI.has(av) or not Dati.ok(Dati.AVANZAMENTI[av]):
 		return "non in gioco"
+	if e_impresa(g):
+		return "le imprese usano gli avanzamenti degli azionisti"
 	if p.av.has(av):
 		return "già tuo"
 	for r in Dati.AVANZAMENTI[av].get("prereq", []):
@@ -1666,9 +1839,17 @@ func cura(g: int, vid: int) -> bool:
 	cambiato.emit()
 	return true
 
+func motivo_dono(g: int, a: int) -> String:
+	if st() and not (commerciante(g) and commerciante(a)):
+		return "con Stations commerciano solo le imprese congiunte e chi ne possiede una quota"
+	return ""
+
 ## cooperazione: soldi o componenti non montati a un'altra agenzia
 func dona(g: int, a: int, soldi: int, ids: Array = []) -> bool:
 	if g == a or soldi < 0 or S.giocatori[g].soldi < soldi:
+		return false
+	# con Stations commerciano solo le imprese e chi ne ha una quota
+	if not motivo_dono(g, a).is_empty():
 		return false
 	S.giocatori[g].soldi -= soldi
 	S.giocatori[a].soldi += soldi
@@ -1688,6 +1869,9 @@ func _assegna(g: int, mid: String) -> void:
 	var gem := gemella_di(mid)
 	if gem != "" and S.giocatori[g].missioni.has(gem):
 		return
+	# un'impresa congiunta deve arrivare prima: niente doppione se qualcuno l'ha già compiuto
+	if gem != "" and e_impresa(g) and S.missioni_fatte.has(gem):
+		return
 	S.missioni.erase(mid)
 	S.giocatori[g].missioni.append(mid)
 	S.missioni_fatte[mid] = {"g": g, "anno": S.anno}
@@ -1701,11 +1885,13 @@ func _assegna(g: int, mid: String) -> void:
 		_log("Entra in gioco la missione «Campione di vita extraterrestre» (40 punti).")
 		evento.emit({"e": "nuova_missione", "m": "st_vita"})
 	var m := Dati.missione(mid)
-	for i in S.giocatori.size():
-		if i != g:
-			S.giocatori[i].soldi += Dati.PREMIO_ALTRI
+	# le agenzie nazionali pagano $10 alle altre nazionali; le imprese congiunte non fanno pagare nessuno
+	if not e_impresa(g):
+		for i in nazionali():
+			if i != g:
+				S.giocatori[i].soldi += Dati.PREMIO_ALTRI
 	evento.emit({"e": "missione", "g": g, "m": mid})
-	_log("MISSIONE COMPIUTA: %s completa «%s» (%s%s). Le altre agenzie ricevono $10." % [_nome(g), m.nome, "1 punto" if int(m.punti) == 1 else "%d punti" % int(m.punti), (" + %s in gettoni" % testo_punti(gt)) if gt > 0.0 else ""], g)
+	_log("MISSIONE COMPIUTA: %s completa «%s» (%s%s).%s" % [_nome(g), m.nome, "1 punto" if int(m.punti) == 1 else "%d punti" % int(m.punti), (" + %s in gettoni" % testo_punti(gt)) if gt > 0.0 else "", "" if e_impresa(g) else " Le altre agenzie ricevono $10."], g)
 	_controlla_fine()
 
 ## campioni a bordo di un luogo (anche i reperti che contano come campioni)
@@ -1852,7 +2038,7 @@ func _controlla_fine() -> void:
 	if S.missioni.is_empty():
 		_fine("Non restano missioni da compiere.")
 		return
-	if S.giocatori.size() < 2:
+	if nazionali().size() < 2:
 		return
 	# con Stations ci sono anche i gettoni (occupazione) e le caratteristiche: niente chiusura anticipata
 	if st():
@@ -1882,11 +2068,11 @@ func _fine(perche: String) -> void:
 	S.fase = "fine"
 	var migliore := -1
 	var best := -999.0
-	for g in S.giocatori.size():
+	for g in nazionali():
 		if punti(g) > best:
 			best = punti(g)
 			migliore = g
-	if S.giocatori.size() == 1:
+	if nazionali().size() == 1:
 		var resto := punti_restanti()
 		S.vincitore = 0 if punti(0) > resto else -1
 		_log("Fine della partita: %s. Punti %s contro %s delle missioni non compiute: %s." % [perche, testo_punti(punti(0)), testo_punti(resto), "VITTORIA" if S.vincitore == 0 else "sconfitta"])
@@ -1900,8 +2086,8 @@ func _fine(perche: String) -> void:
 func _inizio_anno() -> void:
 	if st():
 		await _produzione()
-	for p in S.giocatori:
-		p.soldi = Dati.fondi_annui()
+	for i in nazionali():
+		S.giocatori[i].soldi = Dati.fondi_annui()
 	_log("—— Anno %d: ogni agenzia riceve $%d. ——" % [S.anno, Dati.fondi_annui()])
 	_controlla_stazioni()
 	# campioni consegnati sulla Terra: minerali in soldi, oggetti alieni in conoscenza
@@ -1933,8 +2119,8 @@ func _inizio_anno() -> void:
 				_log("%s vende il reperto «%s»: +$%d." % [_nome(g), f.nome, int(f.soldi)], g)
 		if v.comp.is_empty():
 			S.veicoli.erase(v)
-	# ordine dei turni: chi ha meno punti comincia
-	var ordine := range(S.giocatori.size())
+	# ordine dei turni: chi ha meno punti comincia (le imprese non hanno turni propri)
+	var ordine := nazionali()
 	var spareggio := {}
 	for g in ordine:
 		spareggio[g] = rng.randi_range(1, 8) * 10 + rng.randi_range(0, 9)

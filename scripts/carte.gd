@@ -118,19 +118,19 @@ static func veicolo(ag: String, k: int) -> String:
 	return BASE + "veicoli/%s_%d.webp" % [ag, k % 4]
 
 static func colore(ag: String) -> Color:
-	for a in Dati.AGENZIE:
+	for a in Dati.AGENZIE + Dati.IMPRESE:
 		if a.id == ag:
 			return Color(a.colore)
 	return Color.WHITE
 
 static func nome_agenzia(ag: String) -> String:
-	for a in Dati.AGENZIE:
+	for a in Dati.AGENZIE + Dati.IMPRESE:
 		if a.id == ag:
 			return a.nome
 	return ag
 
 static func paese(ag: String) -> String:
-	for a in Dati.AGENZIE:
+	for a in Dati.AGENZIE + Dati.IMPRESE:
 		if a.id == ag:
 			return a.paese
 	return ""

@@ -775,6 +775,14 @@ const DIFFICOLTA_ST := {
 	"molto_difficile": {"facile": 1, "media": 6, "difficile": 6},
 }
 const FONDI_ANNUI_ST := 30
+## imprese congiunte di Stations (agenzie formate da più agenzie, dieci quote)
+const IMPRESE := [
+	{"id": "esa", "nome": "ESA", "paese": "Impresa congiunta", "colore": "1f4f9a"},
+	{"id": "iri", "nome": "IRI", "paese": "Impresa congiunta", "colore": "b02a26"},
+	{"id": "ola", "nome": "OLA", "paese": "Impresa congiunta", "colore": "5a8a2a"},
+	{"id": "usc", "nome": "USC", "paese": "Impresa congiunta", "colore": "2a2a2a"},
+]
+const COSTO_IMPRESA := 10
 
 ## partite: quante missioni per livello
 const DIFFICOLTA := {
