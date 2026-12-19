@@ -13,7 +13,7 @@ test -f build/web/index.pck
 cp -r web/js web/font build/web/
 cp web/telefono.html web/dati.json build/web/
 # immagini per la pagina d'avvio e per i telefoni (carte originali con testi italiani)
-for d in componenti avanzamenti missioni luoghi esiti agenzie; do
+for d in componenti avanzamenti missioni luoghi esiti agenzie caratteristiche; do
   mkdir -p build/web/img/$d
   cp assets/img/$d/*.webp build/web/img/$d/
 done

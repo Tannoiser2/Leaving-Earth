@@ -320,6 +320,14 @@ func comando(a: Dictionary, chi: int) -> void:
 			esito = R.scarta_esploratore(chi, int(a.v))
 		"rifornisci":
 			esito = R.rifornisci(chi, int(a.v), int(a.n))
+		"rover":
+			esito = await R.esplora_rover(chi, int(a.v))
+		"esperimento":
+			esito = R.esegui_esperimento(chi, int(a.v))
+		"relitto":
+			esito = R.usa_relitto(chi, int(a.v), str(a.cosa), int(a.get("a", -1)))
+		"grotta":
+			esito = R.usa_grotta(chi, int(a.v))
 		"ripara":
 			esito = R.ripara(chi, int(a.v))
 		"cura":
@@ -849,13 +857,21 @@ func _schermo_nuova(w: float, h: float) -> void:
 		sporco = true, BTN, 17, posti_cfg.size() > 1)
 	# espansioni
 	var op := espansioni.has("op")
-	_btn(p, 470, by, 300, 44, "Outer Planets: %s" % ("SÌ" if op else "no"), func():
+	var stz := espansioni.has("st")
+	var bw3: float = (pw - 60 - 440 - 20) / 3.0
+	_btn(p, 470, by, bw3, 44, "Outer Planets: %s" % ("SÌ" if op else "no"), func():
 		if espansioni.has("op"):
 			espansioni.erase("op")
 		else:
 			espansioni.append("op")
-		sporco = true, BTN_OK if op else BTN, 17, true, ORO if op else GRIGIO)
-	_btn(p, 780, by, pw - 60 - 750, 44, ("Partenza rapida 1966: %s" % ("SÌ" if rapido else "no")) if op else "Solo con Outer Planets", func(): rapido = not rapido; sporco = true, BTN_OK if (op and rapido) else BTN, 16, op, ORO if (op and rapido) else GRIGIO)
+		sporco = true, BTN_OK if op else BTN, 16, true, ORO if op else GRIGIO)
+	_btn(p, 470 + bw3 + 10, by, bw3, 44, "Stations: %s" % ("SÌ" if stz else "no"), func():
+		if espansioni.has("st"):
+			espansioni.erase("st")
+		else:
+			espansioni.append("st")
+		sporco = true, BTN_OK if stz else BTN, 16, true, ORO if stz else GRIGIO)
+	_btn(p, 470 + 2 * (bw3 + 10), by, bw3, 44, ("Partenza 1966: %s" % ("SÌ" if rapido else "no")) if op else "Partenza 1966: solo OP", func(): rapido = not rapido; sporco = true, BTN_OK if (op and rapido) else BTN, 15, op, ORO if (op and rapido) else GRIGIO)
 	var dy := by + 62
 	_lab(p, 30, dy + 8, 200, "Missioni in gioco:", 18, CREMA, font_m)
 	var dx := 220.0
@@ -866,11 +882,18 @@ func _schermo_nuova(w: float, h: float) -> void:
 		if op:
 			var io: Dictionary = Dati.DIFFICOLTA_OP[d]
 			testo = "%s (%d+%d+%d+%d)" % [info.nome, io.facile, io.media, io.difficile, io.nonesp]
+		if stz:
+			var ist: Dictionary = Dati.DIFFICOLTA_ST[d]
+			testo = "%s (%d+%d+%d)" % [info.nome, ist.facile, ist.media, ist.difficile]
+			if op:
+				testo = "%s (%d+%d+%d+%d)" % [info.nome, ist.facile, ist.media, ist.difficile, Dati.DIFFICOLTA_OP[d].nonesp]
 		_btn(p, dx, dy, 230, 44, testo, func(): difficolta = dd; sporco = true, BTN_OK if difficolta == d else BTN, 16, true, ORO if difficolta == d else GRIGIO)
 		dx += 238
 	var spieg := "Fra parentesi quante missioni facili, medie e difficili si pescano. Per il solitario il regolamento consiglia «Difficile» o «Molto difficile»."
 	if op:
 		spieg = "Con Outer Planets si gioca fino al 1986: fra parentesi missioni facili, medie, difficili e non esplorabili dei pianeti esterni; le missioni esplorabili entrano in gioco quando si rivelano i loro luoghi. Partenza rapida: si comincia nel 1966 con due avanzamenti gratis e senza esiti."
+	if stz:
+		spieg = "Con Stations si gioca fino al 1986 con $30 l'anno e il mazzo di missioni di Stations (fra parentesi facili, medie, difficili%s), più una missione di occupazione e le due di vita extraterrestre. Caratteristiche da esplorare, rover, habitat, Shuttle, cibo, medicinali e ricambi; la salute mentale degli astronauti conta e ogni astronauta perso costa più del precedente." % (" e non esplorabili di Outer Planets" if op else "")
 	_lab(p, 30, dy + 56, pw - 60, spieg, 16, GRIGIO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var online := false
 	for cfg in posti_cfg:
@@ -1087,7 +1110,7 @@ func _colonna_sinistra(x: float, y: float, w: float, h: float) -> void:
 		if g.morti.size() > 0:
 			info += "  ·  %d caduti" % g.morti.size()
 		_lab(r, 18, 30, w - 110, info, 16, GRIGIO)
-		_lab(r, w - 110, 6, 86, "%d" % R.punti(i), 32, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
+		_lab(r, w - 110, 6, 86, Regole.testo_punti(R.punti(i)), 32, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
 		_lab(r, w - 110, 44, 86, "punti", 13, GRIGIO, null, HORIZONTAL_ALIGNMENT_RIGHT)
 		var bt := Button.new()
 		bt.flat = true
@@ -1319,7 +1342,20 @@ func _pannello_veicolo(p: Control, v: Dictionary, w: float, h: float) -> void:
 			if R.puo_scartare_esploratore(v):
 				azioni.append(["Lancia l'esploratore", func(): comando({"t": "esploratore", "v": int(v.id)}, g), mio])
 			if R.puo_rifornirsi(v):
-				azioni.append(["Rifornimenti", func(): comando({"t": "rifornisci", "v": int(v.id), "n": 1}, g), mio])
+				azioni.append(["Raccogli cibo" if R.st() else "Rifornimenti", func(): comando({"t": "rifornisci", "v": int(v.id), "n": 1}, g), mio])
+			if R.puo_rover(v):
+				azioni.append(["Esplora col rover", func(): comando({"t": "rover", "v": int(v.id)}, g), mio])
+			if R.puo_esperimento(v):
+				azioni.append(["Esperimento", func(): comando({"t": "esperimento", "v": int(v.id)}, g), mio])
+			if R.puo_grotta(v):
+				azioni.append(["Habitat nelle grotte", func(): comando({"t": "grotta", "v": int(v.id)}, g), mio])
+			if R.puo_relitto(v):
+				var rivale := -1
+				for i in R.S.giocatori.size():
+					if i != g and (rivale < 0 or R.punti(i) > R.punti(rivale)):
+						rivale = i
+				azioni.append(["Relitto: 2 ricambi", func(): comando({"t": "relitto", "v": int(v.id), "cosa": "ricambi2", "a": rivale}, g), mio])
+				azioni.append(["Relitto: sonda", func(): comando({"t": "relitto", "v": int(v.id), "cosa": "sonda", "a": rivale}, g), mio])
 			azioni.append(["Aggancia", func(): modo = "aggancia"; sporco = true, mio and R.puo_rendezvous(g, v) == "" and int(v.tempo) == 0 and _altri_qui(v)])
 			azioni.append(["Separa", func(): modo = "separa"; scelti = {}; sporco = true, mio and R.puo_rendezvous(g, v) == "" and v.comp.size() > 1])
 			if R.puo_riparare(v):
@@ -1498,6 +1534,27 @@ func _ov_decisione(w: float, h: float) -> void:
 			_lab(p, 24, 70, 770, "L'atmosfera è abbastanza densa per atterrare con i paracadute, senza rischi. Puoi però mettere alla prova l'avanzamento Atterraggio (per collaudarlo e togliere esiti), rischiando danni al veicolo.", 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 			_btn(p, 24, 260, 360, 64, "Paracadute (sicuro)", func(): _rispondi(false), BTN_OK, 20)
 			_btn(p, 400, 260, 380, 64, "Prova l'Atterraggio", func(): _rispondi(true), BTN, 20)
+		"esplora_caratt":
+			var l: String = r.luogo
+			var p := _finestra(w, h, 900, 460, "%s: esplorare %s?" % [nome, Dati.NOMI_ESPLORABILI.get(l, l)], false)
+			_img(p, 24, 70, 220, 308, Carte.caratteristica(l, -1))
+			_lab(p, 270, 80, 600, "Il veicolo è arrivato in un luogo già rivelato con posto per un'altra caratteristica (%d su %d). Puoi esplorarla: peschi una carta caratteristica (due se c'è un tuo pilota nel luogo) e ne applichi subito gli effetti, anche quelli pericolosi." % [R.caratt_presenti(l).size(), int(R.carta_luogo(l).get("nfeat", 0))], 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+			_btn(p, 270, 360, 280, 64, "Esplora", func(): _rispondi(true), BTN_OK, 21)
+			_btn(p, 570, 360, 280, 64, "Non ora", func(): _rispondi(false), BTN, 21)
+		"scegli_caratt":
+			var l: String = r.luogo
+			var p := _finestra(w, h, 900, 600, "%s: il pilota aiuta l'esplorazione" % nome, false)
+			_lab(p, 24, 64, 850, "Scegli quale caratteristica scoprire: l'altra torna in fondo al mazzetto. Tocca la carta.", 19, TESTO)
+			var x := 60.0
+			for k in r.scelte:
+				var kk := int(k)
+				_carta(p, x, 110, 330, 462, Carte.caratteristica(l, kk), func(): _rispondi(kk))
+				x += 400
+		"costruisci":
+			var p := _finestra(w, h, 820, 360, "%s: montare l'habitat di superficie?" % nome, false)
+			_lab(p, 24, 70, 770, "Un meccanico in salute può montare ora l'habitat di superficie: diventa un habitat da 20 posti schermato dalla radiazione, ma non potrà più muoversi da qui.", 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+			_btn(p, 24, 260, 360, 64, "Monta l'habitat", func(): _rispondi(true), BTN_OK, 20)
+			_btn(p, 400, 260, 380, 64, "Non ancora", func(): _rispondi(false), BTN, 20)
 		_:
 			var p := _finestra(w, h, 600, 300, "Decisione", false)
 			_btn(p, 24, 200, 200, 60, "Ok", func(): _rispondi(R._default(r)), BTN_OK, 20)
@@ -1516,7 +1573,7 @@ func _ov_negozio(w: float, h: float) -> void:
 	if Dati.attiva("op"):
 		abilita.append("scienziato")
 	var tutte: Array = voci + abilita.map(func(a): return "ab:" + a)
-	var cols := 7 if tutte.size() <= 14 else 8
+	var cols := 7 if tutte.size() <= 14 else (8 if tutte.size() <= 24 else 10)
 	var righe: int = int(ceil(tutte.size() / float(cols)))
 	var cw: float = minf((pw - 48 - (cols - 1) * 10) / cols, ((ph - 120) / righe - 30) / 1.6)
 	var ch := cw * 1.6
@@ -1937,17 +1994,15 @@ func _ov_fine(w: float, h: float) -> void:
 	ord.sort_custom(func(a, b): return R.punti(a) > R.punti(b))
 	var y := 80.0
 	if R.S.giocatori.size() == 1:
-		var resto := 0
-		for mid in R.S.missioni:
-			resto += int(Dati.missione(mid).punti)
-		_lab(p, 30, y, 840, ("VITTORIA! " if R.S.vincitore == 0 else "Sconfitta. ") + "Hai %d punti; le missioni non compiute ne valgono %d." % [R.punti(0), resto], 24, ORO, font_t, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var resto := R.punti_restanti()
+		_lab(p, 30, y, 840, ("VITTORIA! " if R.S.vincitore == 0 else "Sconfitta. ") + "Hai %s punti; le missioni non compiute ne valgono %s." % [Regole.testo_punti(R.punti(0)), Regole.testo_punti(resto)], 24, ORO, font_t, HORIZONTAL_ALIGNMENT_LEFT, true)
 		y += 80
 	for i in ord:
 		var g: Dictionary = R.S.giocatori[i]
 		var r := _pan(p, 30, y, 840, 70, PANNELLO2, Carte.colore(g.agenzia), 2, 8)
 		_lab(r, 16, 8, 600, "%s · %s" % [Carte.nome_agenzia(g.agenzia), g.nome], 24, CREMA, font_t)
 		_lab(r, 16, 40, 700, ", ".join(g.missioni.map(func(m): return Dati.missione(m).nome)) + ("   (caduti: %d, -%d)" % [g.morti.size(), 2 * g.morti.size()] if g.morti.size() > 0 else ""), 15, GRIGIO)
-		_lab(r, 700, 10, 120, "%d" % R.punti(i), 40, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
+		_lab(r, 700, 10, 120, Regole.testo_punti(R.punti(i)), 40, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 80
 	_btn(p, 30, 560, 300, 56, "Menu principale", func(): overlay = ""; schermo = "menu"; sporco = true, BTN, 20)
 
@@ -2065,6 +2120,8 @@ func _prova(cosa: String) -> void:
 			if par.has("op"):
 				espansioni = ["op"]
 				rapido = par.has("rapido")
+			if par.has("st"):
+				espansioni.append("st")
 			_nuova_partita()
 			if cosa != "partita":
 				var g := 0

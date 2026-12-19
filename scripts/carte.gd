@@ -36,6 +36,10 @@ static func pos() -> Dictionary:
 		_pos_cache = POS.duplicate()
 		if Dati.attiva("op"):
 			_pos_cache.merge(POS_OP)
+		if Dati.attiva("st"):
+			# ciclatore Marte-Terra di Stations
+			_pos_cache["ciclatore_terra"] = Vector2(1.15, 2.3)
+			_pos_cache["ciclatore_marte"] = Vector2(4.6, 0.0) if Dati.attiva("op") else Vector2(4.6, 4.6)
 	return _pos_cache
 
 static func dim() -> Vector2:
@@ -45,23 +49,40 @@ static func esiste(p: String) -> bool:
 	return ResourceLoader.exists(p)
 
 static func luogo(R: Regole, l: String) -> String:
+	var pre := "st_" if Dati.attiva("st") and esiste(BASE + "luoghi/st_%s_retro.webp" % l) else ""
 	if Dati.e_esplorabile(l):
 		if R != null and R.rivelato(l):
-			return BASE + "luoghi/%s_%d.webp" % [l, int(R.S.luoghi[l].carta)]
-		return BASE + "luoghi/%s_retro.webp" % l
+			return BASE + "luoghi/%s%s_%d.webp" % [pre, l, int(R.S.luoghi[l].carta)]
+		return BASE + "luoghi/%s%s_retro.webp" % [pre, l]
+	if Dati.attiva("st") and esiste(BASE + "luoghi/st_%s.webp" % l):
+		return BASE + "luoghi/st_%s.webp" % l
 	if Dati.attiva("op") and l in ["sorvolo_marte", "sorvolo_venere"]:
 		return BASE + "luoghi/%s_op.webp" % l
 	return BASE + "luoghi/%s.webp" % l
 
 static func luogo_carta(l: String, k: int) -> String:
+	if Dati.attiva("st") and esiste(BASE + "luoghi/st_%s_%d.webp" % [l, k]):
+		return BASE + "luoghi/st_%s_%d.webp" % [l, k]
 	return BASE + "luoghi/%s_%d.webp" % [l, k]
+
+## Stations: carta caratteristica (k = indice in Dati.CARATTERISTICHE) o il suo retro (k < 0)
+static func caratteristica(l: String, k: int) -> String:
+	if k < 0:
+		return BASE + "caratteristiche/%s_retro.webp" % l
+	return BASE + "caratteristiche/%s_%d.webp" % [l, k]
 
 static func componente(c: Dictionary) -> String:
 	var n: String = c.get("t", "")
 	if n == "astronauta":
-		n = "astronauta_" + str(c.get("n", "Yuri Gagarin")).get_slice(" ", 1).to_lower()
+		n = "astronauta_" + str(c.get("n", "Yuri Gagarin")).get_slice(" ", 1).to_lower().replace("ä", "a")
 	elif n == "campione":
 		n = "campione_" + str(c.get("c", "luna"))
+	elif n == "reperto":
+		return caratteristica(c.get("l", "luna"), int(c.get("k", 0)))
+	elif n == "esperimento" and c.get("fatto", false):
+		n = "esperimento_fatto"
+	elif n == "habitat_suolo" and c.get("costruito", false):
+		n = "habitat_suolo_montato"
 	if c.get("d", false):
 		var p := BASE + "componenti/%s_d.webp" % n
 		if esiste(p):
@@ -77,6 +98,8 @@ static func astronauta_abilita(ab: String) -> String:
 	return BASE + "componenti/astronauta_%s.webp" % {"medico": "yegorov", "meccanico": "aldrin", "pilota": "gagarin", "scienziato": "ride"}.get(ab, "gagarin")
 
 static func missione(id: String) -> String:
+	if id.begins_with("st_"):
+		return BASE + "missioni/st_%s.webp" % Dati.missione(id).get("img", "facile_0")
 	return BASE + "missioni/%s.webp" % id
 
 static func retro_missione(liv: String) -> String:

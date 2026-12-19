@@ -135,7 +135,7 @@ func progetto(mid: String) -> Dictionary:
 		"spazio":
 			p = _p_viaggio(["sonda"], "suborbitale", false, [])
 		"luogo":
-			p = _p_viaggio(["sonda"], m.luogo, false, [])
+			p = _p_viaggio(["sonda"], m.get("luogo", m.get("luoghi", [""])[0]), false, [])
 		"rivela":
 			if m.has("luoghi"):
 				p = _p_rivela_molti(m.luoghi)
@@ -154,8 +154,23 @@ func progetto(mid: String) -> Dictionary:
 			p = _p_viaggio(["sonda"], dest, true, [], true)
 			if not p.is_empty():
 				p.campione_luogo = m.luogo
+		"habitat":
+			# habitat spaziale dove non si attraversa l'atmosfera (bruciarebbe)
+			if m.luogo in ["orbita_terrestre", "orbita_marte", "luna"]:
+				p = _p_viaggio(["habitat_spazio"], m.luogo, false, ["sintesi"])
+				if not p.is_empty():
+					p.resta = true
+		"esperimento":
+			var equip := ["apollo", "astronauta", "mod_scienza", "esperimento"]
+			p = _p_viaggio(equip, m.luogo, true, ["rientro", "rilevamento"])
+			if not p.is_empty():
+				p.esperimento = true
 		"vita":
 			var dove := ""
+			if R.st():
+				for l in R.S.luoghi:
+					if R.ha_vita(l) and Dati.LUOGHI.get(l, {}).get("corpo", false):
+						dove = l
 			for l in R.S.luoghi:
 				if R.rivelato(l) and R.carta_luogo(l).get("vita", false) and Dati.LUOGHI.get(l, {}).get("corpo", false):
 					dove = l
@@ -168,13 +183,14 @@ func progetto(mid: String) -> Dictionary:
 				if not p.is_empty():
 					p.campione_luogo = dove
 		"uomo":
-			if m.luogo == "spazio":
+			var lu: String = m.get("luogo", m.get("luoghi", [""])[0])
+			if lu == "spazio":
 				p = _p_viaggio(["vostok", "astronauta"], "suborbitale", false, ["rientro"])
 			else:
-				p = _p_viaggio(["vostok", "astronauta"], m.luogo, true, ["rientro"])
+				p = _p_viaggio(["vostok", "astronauta"], lu, true, ["rientro"])
 		"stazione":
 			if m.luogo == "spazio":
-				p = _p_viaggio(["vostok", "astronauta", "rifornimenti"], "orbita_terrestre", false, ["rientro", "supporto"])
+				p = _p_viaggio(["vostok", "astronauta", R.tipo_viveri()], "orbita_terrestre", false, ["rientro", "supporto"])
 				if not p.is_empty():
 					p.resta = true
 	if p.is_empty():
@@ -389,6 +405,25 @@ func decidi(r: Dictionary):
 			return false
 		"alieno":
 			return {}
+		"esplora_caratt":
+			# con astronauti a bordo non si rischia l'oceano di polvere
+			var ve := R.veicolo(int(r.veicolo))
+			return ve.is_empty() or R.astronauti(ve).is_empty()
+		"scegli_caratt":
+			var best: int = int(r.scelte[0])
+			var bv := -99
+			for k in r.scelte:
+				var f: Dictionary = Dati.CARATTERISTICHE[r.luogo][int(k)]
+				var val := int(f.get("punti", 0)) + int(f.get("soldi", 0)) / 10
+				if f.l == "K": val = -50
+				if f.l == "A": val = -5
+				if f.l in ["G", "H"] and R.S.missioni.has("st_vita_rilievo"): val += 10
+				if val > bv:
+					bv = val
+					best = int(k)
+			return best
+		"costruisci":
+			return true
 	return R._default(r)
 
 func _scegli_danno(r: Dictionary) -> int:
@@ -531,7 +566,8 @@ func _costruisci() -> bool:
 	var v := R.veicolo(vid)
 	v.piano = {"missione": p.missione, "manovre": p.manovre, "carichi": p.carichi, "stadi": p.stadi, "i": 0,
 		"campione_dopo": p.campione_dopo, "rileva": p.get("rileva", []), "resta": p.get("resta", false),
-		"galileo": p.get("galileo", ""), "esploratore": p.get("esploratore", false), "campione_luogo": p.get("campione_luogo", "")}
+		"galileo": p.get("galileo", ""), "esploratore": p.get("esploratore", false), "campione_luogo": p.get("campione_luogo", ""),
+		"esperimento": p.get("esperimento", false)}
 	await _porta_avanti(v)
 	return true
 
@@ -568,6 +604,8 @@ func _collaudo(p: Dictionary) -> Dictionary:
 	return {}
 
 func _abilita_voluta(p: Dictionary) -> String:
+	if p.get("esperimento", false) and R.S.espansioni.has("op"):
+		return "scienziato"
 	for m in p.manovre:
 		for r in m.get("rischi", []) + m.get("arrivo", []):
 			if r == "att":
@@ -620,8 +658,12 @@ func _porta_avanti(v: Dictionary) -> bool:
 		if pi.get("esploratore", false) and i >= pi.manovre.size() and R.puo_scartare_esploratore(v):
 			R.scarta_esploratore(g, int(v.id))
 			return true
+		# esperimento (Stations)
+		if pi.get("esperimento", false) and i - 1 == int(pi.campione_dopo) and R.puo_esperimento(v):
+			R.esegui_esperimento(g, int(v.id))
+			fatto = true
 		# campione
-		if i - 1 == int(pi.campione_dopo) and not _ha_campione(v) and R.puo_campionare(v):
+		if not pi.get("esperimento", false) and i - 1 == int(pi.campione_dopo) and not _ha_campione(v) and R.puo_campionare(v):
 			R.campiona(g, int(v.id), pi.get("campione_luogo", ""))
 			fatto = true
 		if i >= pi.manovre.size():

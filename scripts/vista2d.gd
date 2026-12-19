@@ -97,6 +97,15 @@ func _disegna(c: Control) -> void:
 		var t := _tx(Carte.luogo(R, l))
 		if t:
 			c.draw_texture_rect(t, r, false)
+		# Stations: caratteristiche scoperte, in piccolo sotto la carta del luogo
+		if R.st() and R.S.caratt.has(l):
+			var pres: Array = R.S.caratt[l].presenti
+			for i in pres.size():
+				var tf := _tx(Carte.caratteristica(l, int(pres[i])))
+				if tf:
+					var rr := Rect2(p + Vector2(8 + i * 70, LATO - 96), Vector2(64, 90))
+					c.draw_rect(rr.grow(3), Color(0, 0, 0, 0.6), true)
+					c.draw_texture_rect(tf, rr, false)
 		if evidenziati.has(l):
 			c.draw_rect(r.grow(5), evidenziati[l], false, 9.0)
 		if l == sel_luogo:

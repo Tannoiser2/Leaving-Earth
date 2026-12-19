@@ -60,14 +60,16 @@ let vista = 'agenzia';     // agenzia, negozio, assembla, veicolo, manovra, miss
 let selV = -1, scelti = new Set(), man = null, velo = null, modo = '';
 const nome0 = localStorage.getItem('le_nome') || '';
 const RAZZI = ['juno', 'atlas', 'soyuz', 'saturn', 'proton'];
-const CAPSULE = ['vostok', 'eagle', 'apollo', 'aldrin'];
-const SONDE = ['sonda', 'galileo'];
+const CAPSULE = ['vostok', 'eagle', 'apollo', 'aldrin', 'shuttle', 'habitat_spazio'];
+const SONDE = ['sonda', 'galileo', 'rover'];
+function eCapsula(c) { return CAPSULE.includes(c.t) || (c.t === 'habitat_suolo' && c.costruito); }
 // espansioni in gioco (dalla partita)
 let ATTIVE = [];
 function attiva(e) { return !e || ATTIVE.includes(e); }
 function okEsp(d) { return attiva((d || {}).esp || ''); }
 function manovreDi(l) {
   const info = D.luoghi[l] || {};
+  if (attiva('st') && D.manovre_st && D.manovre_st[l]) return D.manovre_st[l].filter(okEsp);
   if (attiva('op') && info.manovre_op) return info.manovre_op;
   return (info.manovre || []).filter(okEsp);
 }
@@ -76,7 +78,10 @@ function motivoManovra(S, m) {
   if (m.fionda && !(D.fionde[m.fionda] || []).includes(S.anno)) return 'fionda verso ' + D.nomi_fionde[m.fionda] + ' non disponibile nel ' + S.anno;
   return '';
 }
-function missione(id) { return D.missioni.find((x) => x.id === id) || (D.missioni_op || []).find((x) => x.id === id) || {}; }
+function missione(id) { return D.missioni.find((x) => x.id === id) || (D.missioni_op || []).find((x) => x.id === id) || (D.missioni_st || []).find((x) => x.id === id) || {}; }
+function imgMissione(id) { return id.startsWith('st_') ? `img/missioni/st_${missione(id).img}.webp` : `img/missioni/${id}.webp`; }
+function carteLuogo(l) { return (attiva('st') && D.carte_luogo_st && D.carte_luogo_st[l]) ? D.carte_luogo_st[l] : (D.carte_luogo[l] || []); }
+const ST_LUOGHI = ['luna', 'marte', 'phobos', 'cerere', 'venere', 'mercurio', 'radiazione', 'suborbitale', 'sorvolo_venere', 'orbita_venere', 'orbita_terrestre', 'terra', 'ciclatore_terra', 'sorvolo_lunare', 'orbita_lunare', 'sorvolo_marte', 'orbita_marte', 'ciclatore_marte', 'interno', 'sorvolo_mercurio', 'orbita_mercurio'];
 function motivoRicerca(g, a) {
   const av = D.avanzamenti[a];
   if (!av || !okEsp(av)) return 'non in gioco';
@@ -92,9 +97,12 @@ function nomeLuogo(l) { return (D.luoghi[l] || {}).nome || l; }
 function nomeAg(id) { return (D.agenzie.find((a) => a.id === id) || {}).nome || id; }
 function imgComp(c) {
   let n = c.t;
-  if (n === 'astronauta') n = 'astronauta_' + String(c.n || 'Yuri Gagarin').split(' ')[1].toLowerCase();
+  if (n === 'astronauta') n = 'astronauta_' + String(c.n || 'Yuri Gagarin').split(' ')[1].toLowerCase().replace('ä', 'a');
   else if (n === 'campione') n = 'campione_' + (c.c || 'luna');
-  const danneggiabile = !['rifornimenti', 'rifornimenti5', 'campione'].includes(c.t);
+  else if (n === 'reperto') return `img/caratteristiche/${c.l}_${c.k}.webp`;
+  else if (n === 'esperimento' && c.fatto) n = 'esperimento_fatto';
+  else if (n === 'habitat_suolo' && c.costruito) n = 'habitat_suolo_montato';
+  const danneggiabile = !['rifornimenti', 'rifornimenti5', 'campione', 'cibo', 'cibo5', 'medicinali', 'ricambi', 'ricambi5', 'esperimento', 'habitat_suolo'].includes(c.t);
   return `img/componenti/${n}${c.d && danneggiabile ? '_d' : ''}.webp`;
 }
 function imgTipo(t, ab) {
@@ -103,18 +111,20 @@ function imgTipo(t, ab) {
 }
 function imgLuogo(S, l) {
   const e = S.luoghi[l];
-  if (e) return e.rivelato ? `img/luoghi/${l}_${e.carta}.webp` : `img/luoghi/${l}_retro.webp`;
+  const pre = attiva('st') && ST_LUOGHI.includes(l) ? 'st_' : '';
+  if (e) return e.rivelato ? `img/luoghi/${pre}${l}_${e.carta}.webp` : `img/luoghi/${pre}${l}_retro.webp`;
+  if (pre) return `img/luoghi/st_${l}.webp`;
   if (attiva('op') && (l === 'sorvolo_marte' || l === 'sorvolo_venere')) return `img/luoghi/${l}_op.webp`;
   return `img/luoghi/${l}.webp`;
 }
-function massa(v) { return v.comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).massa || 0), 0); }
-function posti(comp) { return comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).posti || 0), 0); }
+function massa(v) { return v.comp.reduce((s, c) => s + (c.massa ?? ((D.componenti[c.t] || {}).massa || 0)), 0); }
+function posti(comp) { return comp.reduce((s, c) => s + (eCapsula(c) ? ((D.componenti[c.t] || {}).posti || 0) : 0), 0); }
 function astro(comp) { return comp.filter((c) => c.t === 'astronauta').length; }
 function haAv(g, a) { return Object.prototype.hasOwnProperty.call(g.av, a); }
 function lavoratore(v, ancheAstro) {
-  return v.comp.some((c) => !c.d && (SONDE.includes(c.t) || CAPSULE.includes(c.t) || (ancheAstro && c.t === 'astronauta')));
+  return v.comp.some((c) => !c.d && (SONDE.includes(c.t) || eCapsula(c) || (ancheAstro && c.t === 'astronauta')));
 }
-function rilevatori(S, v) { return v.comp.filter((c) => (SONDE.includes(c.t) || CAPSULE.includes(c.t)) && !c.d && (c.ril ?? -1) !== (S.nturno || 0)); }
+function rilevatori(S, v) { return v.comp.filter((c) => (SONDE.includes(c.t) || eCapsula(c)) && !c.d && (c.ril ?? -1) !== (S.nturno || 0)); }
 function campioniPossibili(S, v) {
   const r = [];
   if (v.tempo || v.luogo === 'terra' || !lavoratore(v, true)) return r;
@@ -122,7 +132,7 @@ function campioniPossibili(S, v) {
   if (info.corpo) r.push(v.luogo);
   if (info.campione) r.push(info.campione);
   const en = S.luoghi.encelado;
-  if (v.luogo === 'orbita_saturno' && en && en.rivelato && D.carte_luogo.encelado[en.carta].geyser && v.comp.some((c) => c.t === 'galileo' && !c.d)) r.push('encelado');
+  if (v.luogo === 'orbita_saturno' && en && en.rivelato && carteLuogo('encelado')[en.carta].geyser && v.comp.some((c) => c.t === 'galileo' && !c.d)) r.push('encelado');
   return r;
 }
 function opzioniTempo(m) {
@@ -242,7 +252,13 @@ function disegna() {
 function punti(g) {
   let t = 0;
   for (const m of g.missioni) t += missione(m).punti || 0;
-  return t - 2 * g.morti.length;
+  t += g.gettoni || 0;
+  for (const k of (g.caratt || [])) t += ((D.caratteristiche || {})[k.l] || [])[k.k]?.punti || 0;
+  t -= 10 * (g.infezioni || 0);
+  const n = g.morti.length;
+  t -= attiva('st') ? n * (n + 1) : 2 * n;
+  const i = Math.floor(t);
+  return Math.abs(t - i) > 0.01 ? i + '½' : String(i);
 }
 
 function pagAgenzia(S, g, gi, tocca) {
@@ -269,7 +285,7 @@ function pagAgenzia(S, g, gi, tocca) {
 function pagNegozio(S, g, tocca) {
   let h = '<h2>NEGOZIO</h2><p class="grigio">Tocca una carta per comprarla. Spente: serve un avanzamento che non hai.</p><div class="carte">';
   for (const t of D.negozio) {
-    if (t === 'astronauta' || !okEsp(D.componenti[t])) continue;
+    if (t === 'astronauta' || !okEsp(D.componenti[t]) || (attiva('st') && (D.non_in_stations || []).includes(t))) continue;
     const info = D.componenti[t];
     const ok = (!info.req || haAv(g, info.req));
     const puo = tocca && ok && g.soldi >= info.costo;
@@ -332,7 +348,12 @@ function pagVeicolo(S, g, gi, tocca) {
     for (const q of campioniPossibili(S, v)) h += `<button data-a='${JSON.stringify({ t: 'campiona', v: v.id, q })}'>Raccogli un campione di ${esc(D.nomi_esp[q] || nomeLuogo(q))}</button>`;
     if (!v.tempo && v.comp.length === 1 && v.comp[0].t === 'esploratore' && !v.comp[0].d) h += `<button data-a='${JSON.stringify({ t: 'esploratore', v: v.id })}'>Lancia il carico esploratore</button>`;
     const lu = S.luoghi[v.luogo];
-    if (lu && lu.rivelato && D.carte_luogo[v.luogo][lu.carta].rifornimenti && !v.tempo) h += `<button data-a='${JSON.stringify({ t: 'rifornisci', v: v.id, n: 1 })}'>Raccogli un rifornimento</button>`;
+    const cibo = lu && lu.rivelato && (carteLuogo(v.luogo)[lu.carta].rifornimenti || (((S.caratt || {})[v.luogo] || {}).presenti || []).some((k) => D.caratteristiche[v.luogo][k].l === 'F'));
+    if (cibo && !v.tempo) h += `<button data-a='${JSON.stringify({ t: 'rifornisci', v: v.id, n: 1 })}'>${attiva('st') ? 'Raccogli cibo' : 'Raccogli un rifornimento'}</button>`;
+    if (attiva('st') && !v.tempo) {
+      if (v.comp.length === 1 && v.comp[0].t === 'rover' && !v.comp[0].d) h += `<button data-a='${JSON.stringify({ t: 'rover', v: v.id })}'>Esplora col rover</button>`;
+      if (v.comp.some((c) => c.t === 'mod_scienza' && !c.d) && v.comp.some((c) => c.t === 'esperimento' && !c.fatto) && v.comp.some((c) => c.t === 'astronauta' && !c.d)) h += `<button data-a='${JSON.stringify({ t: 'esperimento', v: v.id })}'>Compi l'esperimento</button>`;
+    }
     if (haAv(g, 'rendezvous') && v.luogo !== 'suborbitale') {
       if (!v.tempo && S.veicoli.some((x) => x.g === gi && x.id !== v.id && x.luogo === v.luogo && !x.tempo)) h += '<button data-modo="aggancia">Aggancia</button>';
       if (v.comp.length > 1) h += '<button data-modo="separa">Separa</button>';
@@ -376,7 +397,7 @@ function pagManovra(S, g, gi, tocca) {
 
 function pagMissioni(S) {
   let h = '<h2>MISSIONI IN GIOCO</h2><div class="carte">';
-  h += S.missioni.map((m) => `<button class="carta" data-zoom="img/missioni/${m}.webp"><img src="img/missioni/${m}.webp"></button>`).join('');
+  h += S.missioni.map((m) => `<button class="carta" data-zoom="${imgMissione(m)}"><img src="${imgMissione(m)}"></button>`).join('');
   h += '</div><h2>AGENZIE</h2>';
   for (const p of S.giocatori) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => missione(m).nome).join(', ') || 'nessuna missione'}</span></div>`;
   return h;
@@ -397,7 +418,7 @@ function decisione(S, g, r) {
     for (const id of r.scelte) { const c = (v?.comp || []).find((x) => x.id === id); if (c) h += `<button class="carta" data-r="${id}"><img src="${imgComp(c)}"></button>`; }
     h += '</div>';
   } else if (r.tipo === 'rivela') {
-    h += `<b>Hai scoperto ${esc(D.nomi_esp[r.luogo])}</b><br><img src="img/luoghi/${r.luogo}_${r.k}.webp" style="width:100%;border-radius:8px;margin:6px 0">`;
+    h += `<b>Hai scoperto ${esc(D.nomi_esp[r.luogo])}</b><br><img src="img/luoghi/${attiva('st') && ST_LUOGHI.includes(r.luogo) ? 'st_' : ''}${r.luogo}_${r.k}.webp" style="width:100%;border-radius:8px;margin:6px 0">`;
     h += `<p class="oro">${esc(r.carta.testo)}</p><p class="grigio">${r.obbligo ? (r.luogo === 'suborbitale' ? 'Se non lo riveli, gli astronauti a bordo muoiono.' : 'Se non lo riveli a tutti, il veicolo è perduto.') : 'Rilevamento a distanza: il veicolo è al sicuro comunque.'}</p>`;
     h += '<button class="op" data-r="true">Rivela a tutti</button><button data-r="false">Tieni segreto</button>';
   } else if (r.tipo === 'spinta') {
@@ -407,6 +428,17 @@ function decisione(S, g, r) {
   } else if (r.tipo === 'atterraggio_opz') {
     h += '<b>Atterraggio con i paracadute</b><p>Puoi atterrare senza rischi oppure mettere alla prova l\'Atterraggio per collaudarlo.</p>';
     h += '<button class="op" data-r="false">Paracadute (sicuro)</button><button data-r="true">Prova l\'Atterraggio</button>';
+  } else if (r.tipo === 'esplora_caratt') {
+    h += `<b>Esplorare ${esc(D.nomi_esp[r.luogo])}?</b><br><img src="img/caratteristiche/${r.luogo}_retro.webp" style="width:35%;float:right;border-radius:8px;margin-left:8px">`;
+    h += '<p>Il luogo è già rivelato e c\'è posto per un\'altra caratteristica: puoi pescarla (due con un pilota) e ne subisci subito gli effetti.</p><div style="clear:both"></div>';
+    h += '<button class="op" data-r="true">Esplora</button><button data-r="false">Non ora</button>';
+  } else if (r.tipo === 'scegli_caratt') {
+    h += '<b>Il pilota aiuta l\'esplorazione</b><p>Tocca la caratteristica da scoprire.</p><div class="carte">';
+    for (const k of r.scelte) h += `<button class="carta" data-r="${k}"><img src="img/caratteristiche/${r.luogo}_${k}.webp"></button>`;
+    h += '</div>';
+  } else if (r.tipo === 'costruisci') {
+    h += '<b>Montare l\'habitat di superficie?</b><p>Diventa un habitat da 20 posti schermato dalla radiazione, ma non si sposterà più.</p>';
+    h += '<button class="op" data-r="true">Monta l\'habitat</button><button data-r="false">Non ancora</button>';
   } else {
     h += '<button data-r="null">Ok</button>';
   }

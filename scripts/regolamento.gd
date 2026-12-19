@@ -311,7 +311,32 @@ Si tira per tutti prima di qualunque altra azione (un medico cura solo dopo). La
 [b]Missioni impossibili.[/b] Una missione esce dal gioco solo quando si dimostra che non si può più fare. La vita extraterrestre è impossibile solo quando tutti i luoghi che potrebbero ospitarla sono stati rivelati senza vita.
 
 [b]Consigli.[/b] Le missioni non esplorabili di rilevamento valgono parecchi punti e costano poco: una sonda con il Rilevamento al sorvolo di Giove nel giusto anno rivela il pianeta e le lune in pochi turni. Pianifica i viaggi con il calendario delle fionde: un anno di ritardo può costare un decennio. Le sonde Galileo resistono meglio alla radiazione di Giove. L'aerofrenata fa risparmiare moltissima spinta, ma solo con l'avanzamento collaudato."""],
-	["23. Note sulla versione digitale", """• Il programma tiene segreti gli esiti sugli avanzamenti: vedi solo quanti sono, come nel gioco da tavolo.
+	["23. Stations: preparazione e anni", """[b]Stations[/b] si attiva nella schermata «Nuova partita» (anche insieme a Outer Planets). Si gioca fino al [b]1986[/b] e ogni agenzia riceve [b]$30[/b] l'anno invece di $25.
+
+[b]Missioni.[/b] Stations ha un suo mazzo: si pescano missioni facili, medie e difficili secondo la difficoltà scelta (Facile 6+0+0, Normale 6+3+0, Difficile 4+5+3, Molto difficile 1+6+6). Alcune carte esistono in due copie: se escono entrambe, la seconda porta con sé gettoni pari a un decimo dei suoi punti (arrotondato al mezzo punto in su), che prende chi la compie. Chi ha compiuto una copia non può prendere l'altra. In solitario la seconda copia si scarta e se ne pesca un'altra.
+In più sono sempre in gioco il [b]Rilievo di vita extraterrestre[/b] (rivelare per primi un luogo con vita) e, dopo di esso, il [b]Campione di vita extraterrestre[/b]; e c'è una missione di [b]occupazione[/b] a caso, che non si compie mai ma dà gettoni a inizio anno a ogni agenzia con un astronauta in quel luogo.
+
+[b]Ogni anno.[/b] A inizio anno: l'idroponica produce cibo, i generatori producono carburante, i meccanici montano gli habitat di superficie; poi i fondi, le missioni di inizio anno e l'occupazione. A fine anno, dopo supporto vitale e cibo, si controlla la [b]salute mentale[/b]: se un veicolo ha un solo astronauta, o più di metà dei posti occupati, si tira un dado per ciascuno e con 1 diventa inabile. Alcuni luoghi hanno pericoli di fine anno.
+
+[b]Astronauti perduti.[/b] Il primo vale -2 punti, il secondo -4, il terzo -6, e così via."""],
+	["24. Stations: componenti nuovi", """[b]Cibo, medicinali, ricambi.[/b] Sostituiscono i rifornimenti. Un'unità di cibo nutre fino a cinque astronauti a fine anno (non sulla Terra). Il medico spende un medicinale per curare tutti gli altri a bordo, gratis se c'è un [b]modulo medico[/b]. Il meccanico spende un ricambio per riparare tutto il veicolo.
+
+[b]Razzi riutilizzabili.[/b] Con l'avanzamento Space Shuttle si comprano lo [b]Shuttle[/b] (spinta 75, consuma un serbatoio grande) e il [b]Daedalus[/b] (spinta 22, consuma un serbatoio piccolo). Riuscendo non si staccano: consumano un serbatoio. Con un fallimento minore si danneggiano e il serbatoio resta; con un maggiore esplodono. Ognuno si accende una volta per manovra. Lo Shuttle è anche una capsula da 6 posti con scudo termico.
+
+[b]Habitat.[/b] Richiedono Sintesi. L'[b]habitat spaziale[/b] (20 posti) funziona ovunque ma brucia in atmosfera. L'[b]habitat di superficie[/b] arriva in parti: a inizio anno, su un corpo celeste con un meccanico in salute, si monta e non si sposta più. Gli habitat sono capsule, sono schermati del tutto dalla radiazione e valgono come «ritorno» per le missioni con equipaggio.
+
+[b]Idroponica e generatori.[/b] A inizio anno ogni modulo idroponico con un astronauta in salute pesca da Sintesi: successo = un cibo, maggiore = guasto. Un generatore in un luogo con CO2 (la Terra, Marte, a volte Venere) fa allo stesso modo un serbatoio piccolo.
+
+[b]Modulo scientifico ed esperimenti.[/b] Con un astronauta (uno scienziato, se c'è anche Outer Planets), un modulo scientifico e un esperimento pronto, nel luogo giusto si compie l'esperimento (pulsante nel pannello del veicolo); riportato sulla Terra completa la missione di esperimento."""],
+	["25. Stations: luoghi e caratteristiche", """[b]Ciclatore Marte-Terra.[/b] Due luoghi nuovi: ci si entra con propulsione dall'orbita terrestre o marziana, poi una manovra automatica di tre anni porta il veicolo dall'uno all'altro, avanti e indietro, senza carburante.
+
+[b]Radiazione.[/b] La carta della radiazione solare può arrivare al livello 3, che colpisce anche sonde e capsule. La capsula Aldrin scherma di un livello; gli habitat del tutto.
+
+[b]Caratteristiche.[/b] Molti luoghi hanno un mazzetto di caratteristiche. La carta del luogo dice quante ne possono essere presenti. Quando un veicolo con una sonda o capsula funzionante arriva con una manovra in un luogo [b]già rivelato[/b] che ha posto, può esplorare: si pesca una caratteristica (due con un pilota nel luogo, se ne tiene una). Ci sono condizioni locali (restano sul luogo: minerali che fanno valere i campioni, vita, cibo, grotte, polvere che distrugge il veicolo, terreno accidentato), punti (la carta va a chi l'ha scoperta) e reperti da raccogliere (meteoriti da vendere sulla Terra, un possibile fossile, un relitto, un oggetto alieno).
+
+[b]Rover.[/b] L'avanzamento costa $3 e ha cinque esiti. Un veicolo fatto solo di un rover può esplorare senza manovre una volta l'anno: si pescano due esiti; con due successi scopre una caratteristica, con un fallimento maggiore si guasta (e una volta riparato può riprovare)."""],
+	["26. Stations: imprese congiunte", """Le [b]imprese congiunte[/b] (ESA, IRI, OLA, USC) sono agenzie formate da più agenzie che si dividono dieci quote. In questa versione digitale non sono ancora disponibili: arriveranno in un aggiornamento. Tutto il resto di Stations è in gioco."""],
+	["27. Note sulla versione digitale", """• Il programma tiene segreti gli esiti sugli avanzamenti: vedi solo quanti sono, come nel gioco da tavolo.
 • Le carte dei luoghi esplorati da un solo giocatore restano coperte sul tavolo finché non vengono rivelate; chi le ha viste le ritrova descritte toccando il luogo (se gioca da solo su questo schermo, o sul proprio telefono).
 • Gli astronauti si comprano scegliendo la specialità; il nome è quello di una carta originale.
 • Negli ingressi in atmosfera il programma sistema da solo gli astronauti nelle capsule con lo scudo termico (la scelta migliore). Nel supporto vitale i sopravvissuti occupano i posti delle capsule che hanno funzionato.

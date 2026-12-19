@@ -21,6 +21,7 @@ func _init() -> void:
 			r.evento.connect(func(e): if e.e == "log": print(r.S.anno, " ", e.t))
 		var esp := []
 		if args.has("op"): esp.append("op")
+		if args.has("st"): esp.append("st")
 		r.nuova_partita(lista, diff, 1000 + k, {"espansioni": esp, "rapido": args.has("rapido")})
 		for i in gioc:
 			ias.append(IA.new(r, i))
@@ -30,7 +31,7 @@ func _init() -> void:
 			await ias[r.g_corrente()].gioca_turno()
 		var riga := "partita %d: anno %d, missioni rimaste %s, " % [k, r.S.anno, r.S.missioni]
 		for i in gioc:
-			riga += "%s %d pt (%s, morti %d)  " % [r.S.giocatori[i].nome, r.punti(i), ",".join(r.S.giocatori[i].missioni), r.S.giocatori[i].morti.size()]
+			riga += "%s %s pt (%s, morti %d)  " % [r.S.giocatori[i].nome, Regole.testo_punti(r.punti(i)), ",".join(r.S.giocatori[i].missioni), r.S.giocatori[i].morti.size()]
 		print(riga, " turni ", passi, " ", r.S.missioni_fatte)
 		if verbose:
 			for d in r.S.diario:

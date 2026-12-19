@@ -1,7 +1,7 @@
 # Leaving Earth
 
 Versione digitale di **Leaving Earth** (Joseph Fatula, The Lumenaris Group, 2015): la corsa allo spazio dal
-1956 al 1976. Gioco base con la mini-espansione Mercurio; Outer Planets e Stations arriveranno dopo.
+1956 al 1976. Gioco base con la mini-espansione Mercurio, espansioni Outer Planets e Stations (anche insieme).
 
 Si gioca su GitHub Pages: https://tannoiser2.github.io/Leaving-Earth/
 
@@ -29,12 +29,12 @@ Si gioca su GitHub Pages: https://tannoiser2.github.io/Leaving-Earth/
 - `scripts/main.gd` – interfaccia; `vista2d.gd`, `vista3d.gd` – il tavolo
 - `scripts/regolamento.gd`, `scripts/tutorial.gd`
 - `web/telefono.html` – pagina degli smartphone; `web/dati.json` si rigenera con `godot --headless -s tools/esporta_dati.gd`
-- `assets/img/` – carte ritagliate dal modulo TTS (Desktop/Ludoteca/Leaving Earth)
+- `assets/img/` – carte ritagliate dai moduli TTS (Desktop/Ludoteca/Leaving Earth); Stations con `tools/carte_estrai_st.py`
 
 ## Prove
 
 ```
-godot --headless --path . -s tests/sim.gd -- n=10 g=3 d=normale   # partite fra IA
+godot --headless --path . -s tests/sim.gd -- n=10 g=3 d=normale   # partite fra IA (aggiungi op e/o st per le espansioni)
 godot --headless --path . -s tests/tutorial.gd                    # il tutorial dall'inizio alla fine
 python3 tools/controlla_glifi.py                                  # niente caratteri mancanti nei font
 tools/foto.sh partita 1600x1000 /tmp/partita.png                  # screenshot
