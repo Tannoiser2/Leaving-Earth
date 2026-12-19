@@ -775,8 +775,22 @@ func _abilita_voluta(p: Dictionary) -> String:
 
 ## esegue le prossime manovre del piano di un veicolo
 func _porta_avanti(v: Dictionary) -> bool:
-	if not v.has("piano") or int(v.tempo) > 0:
-		# veicoli senza piano sulla Terra: si smontano; in una zona di sorvolo finirebbero persi
+	if int(v.tempo) > 0:
+		return false
+	# veicoli sulla Terra senza piano, o tornati giù fuori rotta (un volo suborbitale ricade a fine turno):
+	# si smontano e i pezzi tornano in magazzino, altrimenti restano bloccati e si ricomprano all'infinito
+	if v.luogo == "terra":
+		var pv: Dictionary = v.get("piano", {})
+		var ip := int(pv.get("i", 0))
+		var bloccato: bool = pv.is_empty() or ip >= pv.get("manovre", []).size() or pv.manovre[ip].da != "terra"
+		if bloccato:
+			var mid: String = pv.get("missione", "")
+			if R.smonta(g, int(v.id)):
+				if mid != "" and R.S.missioni.has(mid):
+					R.S.giocatori[g].ia_progetto = mid
+				return true
+			return false
+	if not v.has("piano"):
 		return false
 	var pi: Dictionary = v.piano
 	var fatto := false

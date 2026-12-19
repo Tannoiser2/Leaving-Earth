@@ -954,7 +954,14 @@ func manovra(g: int, vid: int, dest: String, anni: int, propulsori: Array) -> St
 		S.azioni_turno += 1
 		cambiato.emit()
 		return "fermo"
-	# si parte
+	# si parte; un veicolo rimasto senza componenti (un razzo acceso da solo per collaudarlo) non va da nessuna parte
+	if v.comp.is_empty():
+		S.veicoli.erase(v)
+		_log("Il razzo di %s ha funzionato ed è stato consumato." % _nome(g), g)
+		occupato = false
+		S.azioni_turno += 1
+		cambiato.emit()
+		return "distrutto"
 	v.luogo = dest
 	S.azioni_turno += 1
 	evento.emit({"e": "manovra", "g": g, "v": vid, "da": da, "a": dest, "anni": anni})
