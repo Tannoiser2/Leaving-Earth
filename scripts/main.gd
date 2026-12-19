@@ -246,7 +246,7 @@ func _evento_regole(e: Dictionary) -> void:
 		"missione":
 			rete.suono("vittoria")
 			var m := Dati.missione(e.m)
-			_banner("%s completa «%s»: %d punti!" % [R.S.giocatori[int(e.g)].nome, m.nome, int(m.punti)], 5.0)
+			_banner("%s completa «%s»: %s!" % [R.S.giocatori[int(e.g)].nome, m.nome, "1 punto" if int(m.punti) == 1 else "%d punti" % int(m.punti)], 5.0)
 		"esplosione":
 			rete.suono("esplosione")
 		"rivelato":

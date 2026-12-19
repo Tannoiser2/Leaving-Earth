@@ -998,7 +998,7 @@ func _assegna(g: int, mid: String) -> void:
 		if i != g:
 			S.giocatori[i].soldi += Dati.PREMIO_ALTRI
 	evento.emit({"e": "missione", "g": g, "m": mid})
-	_log("MISSIONE COMPIUTA: %s completa «%s» (%d punti). Le altre agenzie ricevono $10." % [_nome(g), m.nome, int(m.punti)], g)
+	_log("MISSIONE COMPIUTA: %s completa «%s» (%s). Le altre agenzie ricevono $10." % [_nome(g), m.nome, "1 punto" if int(m.punti) == 1 else "%d punti" % int(m.punti)], g)
 	_controlla_fine()
 
 func _soddisfa(g: int, m: Dictionary) -> bool:
