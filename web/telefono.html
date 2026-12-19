@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1016">
+<title>Leaving Earth · telefono</title>
+<link rel="icon" href="img/copertina.webp">
+<style>
+@font-face { font-family: 'Oswald'; src: url('font/Oswald-SemiBold.ttf'); }
+@font-face { font-family: 'Archivo'; src: url('font/ArchivoNarrow-Regular.ttf'); }
+@font-face { font-family: 'Archivo'; font-weight: bold; src: url('font/ArchivoNarrow-Bold.ttf'); }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #0d1016 url('img/tavolo.webp') center / cover fixed; color: #f1ead8; font-family: 'Archivo', sans-serif; font-size: 18px; min-height: 100vh; }
+body::before { content: ''; position: fixed; inset: 0; background: rgba(12, 10, 8, .86); z-index: -1; }
+#app { max-width: 680px; margin: 0 auto; padding: 10px 12px 40px; }
+h1 { font-family: 'Oswald', sans-serif; font-size: 26px; color: #f3e7c9; margin: 6px 0 2px; letter-spacing: .04em; }
+h2 { font-family: 'Oswald', sans-serif; font-size: 18px; color: #e8b44a; margin: 16px 0 6px; letter-spacing: .04em; }
+.riga { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.box { background: rgba(29, 26, 22, .94); border: 1px solid #4a3f30; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.tocca { border-color: #e8b44a; box-shadow: 0 0 14px rgba(232, 180, 74, .35); }
+.grigio { color: #a79f8f; font-size: 16px; }
+.oro { color: #e8b44a; }
+.verde { color: #8fc35a; }
+.rosso { color: #d9563a; }
+button { font-family: 'Archivo', sans-serif; font-weight: bold; font-size: 18px; color: #f1ead8; background: #3a2f24; border: 2px solid #7a6440;
+  border-radius: 9px; padding: 11px 12px; margin: 4px 0; width: 100%; text-align: left; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .45; }
+button.op { background: #6b3c1a; border-color: #e8b44a; }
+button.fine { background: #6b3c1a; border-color: #e8b44a; text-align: center; font-size: 22px; font-family: 'Oswald', sans-serif; }
+button.piccolo { width: auto; padding: 8px 14px; text-align: center; }
+button.sel { border-color: #e8b44a; background: #5a3a14; }
+input { font-family: 'Archivo', sans-serif; font-size: 20px; padding: 10px; border-radius: 8px; border: 2px solid #7a6440; background: #15120e; color: #fff; width: 100%; }
+.carte { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.carte.av { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.carta { position: relative; border: 3px solid transparent; border-radius: 9px; padding: 0; background: none; margin: 0; width: 100%; }
+.carta img { width: 100%; display: block; border-radius: 6px; }
+.carta.sel { border-color: #e8b44a; }
+.carta.spenta img { filter: grayscale(1) brightness(.5); }
+.carta .et { position: absolute; left: 4px; right: 4px; bottom: 4px; background: rgba(0, 0, 0, .78); border: 1px solid #e8b44a; border-radius: 5px;
+  font-size: 14px; text-align: center; padding: 2px; }
+.velo { position: fixed; inset: 0; background: rgba(0, 0, 0, .7); display: flex; align-items: flex-start; justify-content: center; padding: 12px; z-index: 5; overflow-y: auto; }
+.velo .box { width: 100%; max-width: 620px; }
+.zoom img { width: 100%; border-radius: 10px; }
+.num { font-family: 'Oswald', sans-serif; font-size: 34px; color: #e8b44a; }
+</style>
+</head>
+<body>
+<div id="app"><h1>LEAVING EARTH</h1><p class="grigio">Collegamento...</p></div>
+<script type="module">
+import { creaRete, RADICE } from './js/rete.js';
+
+const q = new URLSearchParams(location.search);
+const codice = String(q.get('s') || '').toUpperCase().replace(/[^A-Z]/g, '');
+const app = document.getElementById('app');
+let rete = null, slot = -1, gioco = null, inviato = false, D = null;
+let vista = 'agenzia';     // agenzia, negozio, assembla, veicolo, manovra, missioni, diario
+let selV = -1, scelti = new Set(), man = null, velo = null, modo = '';
+const nome0 = localStorage.getItem('le_nome') || '';
+const RAZZI = ['juno', 'atlas', 'soyuz', 'saturn'];
+const CAPSULE = ['vostok', 'eagle', 'apollo', 'aldrin'];
+
+function esc(t) { return String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function anni(n) { return n === 1 ? '1 anno' : n + ' anni'; }
+function nomeLuogo(l) { return (D.luoghi[l] || {}).nome || l; }
+function nomeAg(id) { return (D.agenzie.find((a) => a.id === id) || {}).nome || id; }
+function imgComp(c) {
+  let n = c.t;
+  if (n === 'astronauta') n = 'astronauta_' + String(c.n || 'Yuri Gagarin').split(' ')[1].toLowerCase();
+  else if (n === 'campione') n = 'campione_' + (c.c || 'luna');
+  const danneggiabile = !['rifornimenti', 'rifornimenti5', 'campione'].includes(c.t);
+  return `img/componenti/${n}${c.d && danneggiabile ? '_d' : ''}.webp`;
+}
+function imgTipo(t, ab) {
+  if (t === 'astronauta') return `img/componenti/astronauta_${{ medico: 'yegorov', meccanico: 'aldrin', pilota: 'gagarin' }[ab] || 'gagarin'}.webp`;
+  return `img/componenti/${t}.webp`;
+}
+function imgLuogo(S, l) {
+  const e = S.luoghi[l];
+  if (e) return e.rivelato ? `img/luoghi/${l}_${e.carta}.webp` : `img/luoghi/${l}_retro.webp`;
+  return `img/luoghi/${l}.webp`;
+}
+function massa(v) { return v.comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).massa || 0), 0); }
+function posti(comp) { return comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).posti || 0), 0); }
+function astro(comp) { return comp.filter((c) => c.t === 'astronauta').length; }
+function haAv(g, a) { return Object.prototype.hasOwnProperty.call(g.av, a); }
+function lavoratore(v, ancheAstro) {
+  return v.comp.some((c) => !c.d && (c.t === 'sonda' || CAPSULE.includes(c.t) || (ancheAstro && c.t === 'astronauta')));
+}
+function opzioniTempo(m) {
+  if (m.auto) return [{ anni: 0, diff: 0 }];
+  const base = m.anni || 0, d = m.diff || 0, r = [];
+  let a = base, dd = d;
+  const veloci = [];
+  while (a > 0) { a = Math.ceil(a / 2); dd *= 2; if (a === base) break; veloci.push({ anni: a, diff: dd }); if (a <= 1) break; }
+  veloci.reverse(); r.push(...veloci); r.push({ anni: base, diff: d });
+  if (base >= 1 || m.opz) for (let e = 1; e <= 5; e++) r.push({ anni: base + e, diff: d });
+  return r.sort((x, y) => x.anni - y.anni);
+}
+function rilevabili(v) {
+  const r = [];
+  for (const m of (D.luoghi[v.luogo] || {}).manovre || []) {
+    for (const x of [...(m.rischi || []), ...(m.arrivo || [])]) {
+      if (x === 'rad' && !r.includes('radiazione')) r.push('radiazione');
+      else if (x.startsWith('esp:')) { const l = x.slice(4); if (l !== 'suborbitale' && !r.includes(l)) r.push(l); }
+    }
+  }
+  return r;
+}
+
+async function avvia() {
+  try { D = await (await fetch('dati.json?v=__VERSIONE__')).json(); } catch (e) { app.innerHTML = '<h1>LEAVING EARTH</h1><p class="rosso">Non trovo i dati del gioco.</p>'; return; }
+  if (!codice) { app.innerHTML = '<h1>LEAVING EARTH</h1><p>Manca il codice della stanza: inquadra di nuovo il QR code sullo schermo del tavolo.</p>'; return; }
+  try { rete = creaRete(); await rete.init(); } catch (e) { app.innerHTML = '<h1>LEAVING EARTH</h1><p class="rosso">Errore di rete: ' + esc(e.message || e) + '</p>'; return; }
+  const host = await rete.get(`${RADICE}/${codice}/host`);
+  if (!host) { app.innerHTML = '<h1>LEAVING EARTH</h1><p class="rosso">Stanza ' + codice + ' non trovata.</p>'; return; }
+  const p = (await rete.get(`${RADICE}/${codice}/seats`)) || {};
+  for (const k of Object.keys(p)) if (p[k]?.uid === rete.uid) slot = Number(k);
+  rete.on(`${RADICE}/${codice}/game`, (v) => { if (v && v.d) { try { gioco = JSON.parse(v.d); } catch (e) { gioco = null; } inviato = false; disegna(); } });
+  disegna();
+}
+
+function postiLiberi() {
+  if (!gioco) return [];
+  if (gioco.fase === 'sala') return gioco.posti.map((p, i) => ({ i, nome: p.nome, tipo: p.tipo, ag: p.agenzia, preso: p.preso })).filter((p) => p.tipo === 'telefono');
+  if (gioco.fase === 'gioco') return gioco.S.giocatori.map((p, i) => ({ i: p.slot ?? i, nome: p.nome, tipo: p.tipo, ag: p.agenzia })).filter((p) => p.tipo === 'telefono');
+  return [];
+}
+async function siediti(i) {
+  const nome = (document.getElementById('nome')?.value || '').trim().slice(0, 14) || 'Giocatore';
+  localStorage.setItem('le_nome', nome);
+  try {
+    await rete.set(`${RADICE}/${codice}/seats/${i}`, { uid: rete.uid, name: nome, casa: false });
+    rete.set(`${RADICE}/${codice}/members/${rete.uid}`, true).catch(() => {});
+    slot = i;
+    rete.on(`${RADICE}/${codice}/seats/${i}`, (v) => { if (!v) { slot = -1; disegna(); } });
+  } catch (e) { alert('Posto già preso'); }
+  disegna();
+}
+function manda(a) {
+  if (inviato) return;
+  inviato = true;
+  rete.push(`${RADICE}/${codice}/acts`, { s: slot, k: 'a', v: JSON.stringify(a) }).catch((e) => console.warn(e));
+  if (navigator.vibrate) navigator.vibrate(30);
+  disegna();
+}
+function rispondi(v) {
+  if (inviato) return;
+  inviato = true;
+  rete.push(`${RADICE}/${codice}/acts`, { s: slot, k: 'd', v: JSON.stringify({ v }) }).catch((e) => console.warn(e));
+  if (navigator.vibrate) navigator.vibrate(30);
+  disegna();
+}
+
+function disegna() {
+  if (!D) return;
+  if (!gioco) { app.innerHTML = '<h1>LEAVING EARTH</h1><p class="grigio">Stanza ' + codice + ': in attesa del tavolo...</p>'; return; }
+  if (slot < 0) {
+    const l = postiLiberi();
+    let h = '<h1>LEAVING EARTH</h1><p>Stanza <b class="oro">' + codice + '</b>. Scrivi il tuo nome e scegli la tua agenzia.</p>';
+    h += '<input id="nome" maxlength="14" placeholder="Il tuo nome" value="' + esc(nome0) + '">';
+    if (!l.length) h += '<p class="grigio">Non ci sono posti «Smartphone» in questa partita.</p>';
+    for (const p of l) h += `<button data-posto="${p.i}">${esc(nomeAg(p.ag))} · ${esc(p.nome || 'posto libero')}${p.preso ? ' (occupato)' : ''}</button>`;
+    app.innerHTML = h;
+    app.querySelectorAll('[data-posto]').forEach((b) => b.onclick = () => siediti(Number(b.dataset.posto)));
+    return;
+  }
+  if (gioco.fase === 'sala') { app.innerHTML = '<h1>LEAVING EARTH</h1><div class="box">Sei seduto. Aspetta che la partita cominci: il tavolo resta sullo schermo grande, qui avrai la tua agenzia, i veicoli e tutte le scelte.</div>'; return; }
+  const S = gioco.S;
+  let gi = -1;
+  S.giocatori.forEach((g, i) => { if ((g.slot ?? i) === slot) gi = i; });
+  if (gi < 0) { app.innerHTML = '<h1>LEAVING EARTH</h1><p>Posto non trovato nella partita.</p>'; return; }
+  const g = S.giocatori[gi];
+  const chi = S.ordine.length ? S.ordine[S.turno % S.ordine.length] : 0;
+  const tocca = !S.finita && chi === gi && !inviato && !gioco.occupato && !(gioco.rich && gioco.rich.slot >= 0);
+  let h = `<h1>${esc(nomeAg(g.agenzia))} · ${esc(g.nome)}</h1>`;
+  h += `<div class="riga grigio">Anno <b class="oro">${S.anno}</b> · <b class="oro">$${g.soldi}</b> · ${punti(g)} punti</div>`;
+  if (gioco.banner) h += `<div class="box oro">${esc(gioco.banner)}</div>`;
+  // decisione richiesta a questo telefono
+  if (gioco.rich && gioco.rich.slot === slot && !inviato) { app.innerHTML = h + decisione(S, g, gioco.rich.r); collega(S, g); return; }
+  h += `<div class="box ${tocca ? 'tocca' : ''}">`;
+  if (S.finita) h += 'Partita finita: guarda il punteggio sullo schermo del tavolo.';
+  else if (inviato) h += '<span class="grigio">Comando inviato...</span>';
+  else if (tocca) h += '<span class="oro">Tocca a te!</span> Fai tutte le azioni che vuoi, poi premi Fine turno.';
+  else h += `<span class="grigio">Turno di ${esc(S.giocatori[chi].nome)} (${esc(nomeAg(S.giocatori[chi].agenzia))})</span>`;
+  h += '</div>';
+  h += `<div class="riga">${['agenzia', 'veicoli', 'missioni', 'diario'].map((t) => `<button class="piccolo ${vista === t || (t === 'veicoli' && ['veicolo', 'manovra'].includes(vista)) ? 'sel' : ''}" data-vista="${t}">${{ agenzia: 'Agenzia', veicoli: 'Veicoli', missioni: 'Missioni', diario: 'Diario' }[t]}</button>`).join('')}</div>`;
+  if (vista === 'agenzia') h += pagAgenzia(S, g, gi, tocca);
+  else if (vista === 'negozio') h += pagNegozio(S, g, tocca);
+  else if (vista === 'assembla' || vista === 'carica') h += pagAssembla(S, g, tocca);
+  else if (vista === 'veicoli') h += pagVeicoli(S, g, gi);
+  else if (vista === 'veicolo') h += pagVeicolo(S, g, gi, tocca);
+  else if (vista === 'manovra') h += pagManovra(S, g, gi, tocca);
+  else if (vista === 'missioni') h += pagMissioni(S);
+  else if (vista === 'diario') h += '<div class="box grigio">' + S.diario.slice(-18).reverse().map((l) => `${l.a} · ${esc(l.t)}`).join('<br>') + '</div>';
+  if (tocca) h += '<button class="fine" data-a=\'{"t":"fine_turno"}\'>FINE TURNO</button>';
+  app.innerHTML = h + finestra();
+  collega(S, g);
+}
+
+function punti(g) {
+  let t = 0;
+  for (const m of g.missioni) t += (D.missioni.find((x) => x.id === m) || {}).punti || 0;
+  return t - 2 * g.morti.length;
+}
+
+function pagAgenzia(S, g, gi, tocca) {
+  let h = '<h2>AVANZAMENTI</h2><p class="grigio">Tocca una carta non ricercata per ricercarla ($10).</p><div class="carte av">';
+  for (const a of D.ordine_av) {
+    const ha = haAv(g, a);
+    let et = '';
+    if (ha) { const n = g.av[a].length; et = n === 0 ? 'collaudato' : (n === 1 ? '1 esito' : n + ' esiti'); }
+    else if (tocca && g.soldi >= 10) et = 'ricerca $10';
+    h += `<button class="carta ${ha ? '' : 'spenta'}" ${!ha && tocca && g.soldi >= 10 ? `data-a='${JSON.stringify({ t: 'ricerca', av: a })}'` : `data-zoom="img/avanzamenti/${a}.webp"`}><img src="img/avanzamenti/${a}.webp">${et ? `<span class="et">${et}</span>` : ''}</button>`;
+  }
+  h += '</div><h2>MAGAZZINO SULLA TERRA</h2>';
+  if (!g.magazzino.length) h += '<p class="grigio">Vuoto.</p>';
+  else h += '<div class="carte">' + g.magazzino.map((c) => `<button class="carta" data-zoom="${imgComp(c)}"><img src="${imgComp(c)}"></button>`).join('') + '</div>';
+  h += `<button class="op" data-vista="negozio" ${tocca ? '' : 'disabled'}>Negozio</button>`;
+  h += `<button data-vista="assembla" ${tocca && g.magazzino.length ? '' : 'disabled'}>Assembla un veicolo</button>`;
+  return h;
+}
+
+function pagNegozio(S, g, tocca) {
+  let h = '<h2>NEGOZIO</h2><p class="grigio">Tocca una carta per comprarla. Spente: serve un avanzamento che non hai.</p><div class="carte">';
+  for (const t of D.negozio) {
+    if (t === 'astronauta') continue;
+    const info = D.componenti[t];
+    const ok = (!info.req || haAv(g, info.req));
+    const puo = tocca && ok && g.soldi >= info.costo;
+    h += `<button class="carta ${ok ? '' : 'spenta'}" ${puo ? `data-a='${JSON.stringify({ t: 'compra', c: t })}'` : ''}><img src="${imgTipo(t)}"><span class="et">$${info.costo}</span></button>`;
+  }
+  h += '</div><h2>ASTRONAUTI ($5)</h2><div class="carte">';
+  for (const ab of ['pilota', 'medico', 'meccanico']) {
+    const puo = tocca && g.soldi >= 5;
+    h += `<button class="carta" ${puo ? `data-a='${JSON.stringify({ t: 'compra', c: 'astronauta', ab })}'` : ''}><img src="${imgTipo('astronauta', ab)}"><span class="et">${ab}</span></button>`;
+  }
+  return h + '</div><button data-vista="agenzia">Indietro</button>';
+}
+
+function pagAssembla(S, g, tocca) {
+  const v = S.veicoli.find((x) => x.id === selV);
+  const carica = vista === 'carica' && v;
+  let h = `<h2>${carica ? 'CARICA SUL VEICOLO' : 'ASSEMBLA UN VEICOLO'}</h2><p class="grigio">Tocca i componenti da mettere sul veicolo.</p><div class="carte">`;
+  const sel = g.magazzino.filter((c) => scelti.has(c.id));
+  g.magazzino.forEach((c) => { h += `<button class="carta ${scelti.has(c.id) ? 'sel' : ''}" data-scegli="${c.id}"><img src="${imgComp(c)}"></button>`; });
+  const comp = carica ? [...v.comp, ...sel] : sel;
+  const m = comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).massa || 0), 0);
+  const ok = sel.length && astro(comp) <= posti(comp);
+  h += `</div><div class="box">Massa ${m} · astronauti ${astro(comp)} su ${posti(comp)} posti</div>`;
+  h += `<button class="op" ${ok && tocca ? '' : 'disabled'} data-a='${JSON.stringify(carica ? { t: 'carica', v: v.id, ids: [...scelti] } : { t: 'assembla', ids: [...scelti] })}' data-pulisci="1">${carica ? 'Carica' : 'Assembla'}</button>`;
+  return h + `<button data-vista="${carica ? 'veicolo' : 'agenzia'}">Indietro</button>`;
+}
+
+function pagVeicoli(S, g, gi) {
+  const vs = S.veicoli.filter((v) => v.g === gi);
+  let h = '<h2>I TUOI VEICOLI</h2>';
+  if (!vs.length) h += '<p class="grigio">Nessun veicolo: assemblane uno sulla Terra.</p>';
+  for (const v of vs) h += `<button data-veicolo="${v.id}">${esc(nomeLuogo(v.luogo))}${v.tempo > 0 ? ` (in viaggio, ${anni(v.tempo)})` : ''}<br><span class="grigio">massa ${massa(v)} · ${v.comp.length} componenti${astro(v.comp) ? ' · ' + astro(v.comp) + ' astronauti' : ''}</span></button>`;
+  return h;
+}
+
+function pagVeicolo(S, g, gi, tocca) {
+  const v = S.veicoli.find((x) => x.id === selV);
+  if (!v) return pagVeicoli(S, g, gi);
+  let h = `<h2>VEICOLO · ${esc(nomeLuogo(v.luogo).toUpperCase())}</h2><div class="grigio">Massa ${massa(v)} · posti ${posti(v.comp)} · astronauti ${astro(v.comp)}${v.tempo > 0 ? ' · in viaggio: ' + anni(v.tempo) : ''}</div>`;
+  if (modo === 'separa' || modo === 'scarica') h += '<p class="oro">Tocca i componenti da ' + (modo === 'separa' ? 'separare' : 'scaricare') + '.</p>';
+  h += '<div class="carte">' + v.comp.map((c) => `<button class="carta ${scelti.has(c.id) ? 'sel' : ''}" ${modo ? `data-scegli="${c.id}"` : `data-zoom="${imgComp(c)}"`}><img src="${imgComp(c)}"></button>`).join('') + '</div>';
+  if (!tocca) return h + '<button data-vista="veicoli">Indietro</button>';
+  if (modo === 'separa' || modo === 'scarica') {
+    h += `<button class="op" ${scelti.size ? '' : 'disabled'} data-a='${JSON.stringify({ t: modo, v: v.id, ids: [...scelti] })}' data-pulisci="1">${modo === 'separa' ? 'Separa' : 'Scarica'}</button>`;
+    return h + '<button data-modo="">Annulla</button>';
+  }
+  if (modo === 'aggancia') {
+    const altri = S.veicoli.filter((x) => x.g === gi && x.id !== v.id && x.luogo === v.luogo && !x.tempo);
+    h += '<p class="oro">Con quale veicolo?</p>' + altri.map((x) => `<button data-a='${JSON.stringify({ t: 'aggancia', v: v.id, v2: x.id })}' data-pulisci="1">Veicolo con massa ${massa(x)}</button>`).join('');
+    return h + '<button data-modo="">Annulla</button>';
+  }
+  h += `<button class="op" ${v.tempo ? 'disabled' : ''} data-manovra="1">Manovra</button>`;
+  if (v.luogo === 'terra') {
+    h += `<button data-vista="carica" ${g.magazzino.length ? '' : 'disabled'}>Carica componenti</button>`;
+    h += '<button data-modo="scarica">Scarica componenti</button>';
+    h += `<button data-a='${JSON.stringify({ t: 'smonta', v: v.id })}'>Smonta</button>`;
+  } else {
+    const rl = rilevabili(v);
+    if (haAv(g, 'rilevamento') && lavoratore(v) && !v.tempo) for (const l of rl) h += `<button data-a='${JSON.stringify({ t: 'rileva', v: v.id, l })}'>Rileva ${esc(D.nomi_esp[l])}</button>`;
+    if ((D.luoghi[v.luogo] || {}).corpo && !v.tempo && lavoratore(v, true)) h += `<button data-a='${JSON.stringify({ t: 'campiona', v: v.id })}'>Raccogli un campione</button>`;
+    const lu = S.luoghi[v.luogo];
+    if (lu && lu.rivelato && D.carte_luogo[v.luogo][lu.carta].rifornimenti && !v.tempo) h += `<button data-a='${JSON.stringify({ t: 'rifornisci', v: v.id, n: 1 })}'>Raccogli un rifornimento</button>`;
+    if (haAv(g, 'rendezvous') && v.luogo !== 'suborbitale') {
+      if (!v.tempo && S.veicoli.some((x) => x.g === gi && x.id !== v.id && x.luogo === v.luogo && !x.tempo)) h += '<button data-modo="aggancia">Aggancia</button>';
+      if (v.comp.length > 1) h += '<button data-modo="separa">Separa</button>';
+    }
+    if (v.comp.some((c) => c.t === 'astronauta' && !c.d && c.ab === 'meccanico') && v.comp.some((c) => c.d && c.t !== 'astronauta')) h += `<button data-a='${JSON.stringify({ t: 'ripara', v: v.id })}'>Ripara (meccanico)</button>`;
+    if (v.comp.some((c) => c.t === 'astronauta' && !c.d && c.ab === 'medico') && v.comp.some((c) => c.t === 'astronauta' && c.d)) h += `<button data-a='${JSON.stringify({ t: 'cura', v: v.id })}'>Cura (medico)</button>`;
+  }
+  return h + '<button data-vista="veicoli">Indietro</button>';
+}
+
+function pagManovra(S, g, gi, tocca) {
+  const v = S.veicoli.find((x) => x.id === selV);
+  if (!v || !man) return pagVeicolo(S, g, gi, tocca);
+  let h = `<h2>MANOVRA DA ${esc(nomeLuogo(v.luogo).toUpperCase())}</h2>`;
+  for (const m of D.luoghi[v.luogo].manovre) {
+    h += `<button class="${man.dest === m.a ? 'sel' : ''}" data-dest="${m.a}">${esc(nomeLuogo(m.a))}<br><span class="grigio">${m.auto ? 'automatica' : 'difficoltà ' + m.diff + (m.anni ? ' · ' + anni(m.anni) : '')}</span></button>`;
+  }
+  if (!man.dest) return h + '<button data-vista="veicolo">Indietro</button>';
+  const m = D.luoghi[v.luogo].manovre.find((x) => x.a === man.dest);
+  const opz = opzioniTempo(m);
+  let diff = m.auto ? 0 : (opz.find((o) => o.anni === man.anni) || { diff: m.diff }).diff;
+  if (opz.length > 1) h += '<div class="riga">' + opz.map((o) => `<button class="piccolo ${o.anni === man.anni ? 'sel' : ''}" data-anni="${o.anni}">${o.anni ? anni(o.anni) : 'subito'} · d${o.diff}</button>`).join('') + '</div>';
+  const serve = massa(v) * diff;
+  let spinta = 0;
+  h += `<div class="box oro">Massa ${massa(v)} × difficoltà ${diff} = spinta ${serve}</div><div class="carte">`;
+  for (const c of v.comp) {
+    const info = D.componenti[c.t];
+    if (info.tipo !== 'razzo' && info.tipo !== 'ionico') continue;
+    const usabile = !c.d && (info.tipo === 'razzo' || (man.anni >= 1 && c.usato !== S.anno));
+    const s = man.razzi.includes(c.id);
+    if (s) spinta += info.spinta * (info.tipo === 'ionico' ? man.anni : 1);
+    const n = (g.av[info.req] || []).length;
+    h += `<button class="carta ${s ? 'sel' : ''} ${usabile ? '' : 'spenta'}" ${usabile ? `data-razzo="${c.id}"` : ''}><img src="${imgComp(c)}"><span class="et">${info.spinta}${n ? ' · ' + n + ' es.' : ''}</span></button>`;
+  }
+  const ok = spinta >= serve || diff === 0;
+  h += `</div><div class="box ${ok ? 'verde' : 'rosso'}">Spinta scelta: ${spinta} su ${serve}</div>`;
+  h += `<button class="op" ${ok && tocca ? '' : 'disabled'} data-a='${JSON.stringify({ t: 'manovra', v: v.id, dest: man.dest, anni: man.anni, razzi: man.razzi })}' data-pulisci="1">${diff > 0 ? 'Accendi i motori' : 'Vai'}</button>`;
+  return h + '<button data-vista="veicolo">Indietro</button>';
+}
+
+function pagMissioni(S) {
+  let h = '<h2>MISSIONI IN GIOCO</h2><div class="carte">';
+  h += S.missioni.map((m) => `<button class="carta" data-zoom="img/missioni/${m}.webp"><img src="img/missioni/${m}.webp"></button>`).join('');
+  h += '</div><h2>AGENZIE</h2>';
+  for (const p of S.giocatori) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => (D.missioni.find((x) => x.id === m) || {}).nome).join(', ') || 'nessuna missione'}</span></div>`;
+  return h;
+}
+
+function decisione(S, g, r) {
+  const v = S.veicoli.find((x) => x.id === r.veicolo);
+  let h = '<div class="box tocca">';
+  if (r.tipo === 'esito') {
+    const av = D.avanzamenti[r.av];
+    const img = { S: 'successo', m: 'minore', M: 'maggiore' }[r.esito];
+    h += `<b>${esc(r.contesto || '')}</b><br><img src="img/esiti/${img}.webp" style="width:45%;float:right;border-radius:8px;margin-left:8px">`;
+    h += `<span class="${r.esito === 'S' ? 'verde' : (r.esito === 'm' ? 'oro' : 'rosso')}">${r.esito === 'S' ? 'SUCCESSO' : (r.esito === 'm' ? 'FALLIMENTO MINORE: ' + esc(av.minore) : 'FALLIMENTO MAGGIORE: ' + esc(av.maggiore))}</span>`;
+    h += `<p class="grigio">${r.esito === 'S' ? 'Puoi pagare $10 per togliere questo successo da ' + esc(av.nome) + '.' : 'Puoi pagare $5 per togliere questo fallimento da ' + esc(av.nome) + ': non lo pescherai più.'}</p><div style="clear:both"></div>`;
+    h += `<button class="op" data-r="true" ${g.soldi >= r.costo ? '' : 'disabled'}>Togli ($${r.costo})</button><button data-r="false">${r.esito === 'S' ? 'Rimettilo' : 'Lascialo'}</button>`;
+  } else if (r.tipo === 'danno') {
+    h += `<b>${esc(r.contesto || '')}</b><p>Scegli il componente che si danneggia.</p><div class="carte">`;
+    for (const id of r.scelte) { const c = (v?.comp || []).find((x) => x.id === id); if (c) h += `<button class="carta" data-r="${id}"><img src="${imgComp(c)}"></button>`; }
+    h += '</div>';
+  } else if (r.tipo === 'rivela') {
+    h += `<b>Hai scoperto ${esc(D.nomi_esp[r.luogo])}</b><br><img src="img/luoghi/${r.luogo}_${r.k}.webp" style="width:100%;border-radius:8px;margin:6px 0">`;
+    h += `<p class="oro">${esc(r.carta.testo)}</p><p class="grigio">${r.obbligo ? (r.luogo === 'suborbitale' ? 'Se non lo riveli, gli astronauti a bordo muoiono.' : 'Se non lo riveli a tutti, il veicolo è perduto.') : 'Rilevamento a distanza: il veicolo è al sicuro comunque.'}</p>`;
+    h += '<button class="op" data-r="true">Rivela a tutti</button><button data-r="false">Tieni segreto</button>';
+  } else if (r.tipo === 'spinta') {
+    h += `<b>Spinta insufficiente</b><p>Mancano ${r.mancano} di spinta. Tocca i razzi da accendere in più, oppure rinuncia.</p><div class="carte">`;
+    for (const id of r.scelte) { const c = (v?.comp || []).find((x) => x.id === id); if (c) h += `<button class="carta ${scelti.has(id) ? 'sel' : ''}" data-scegli="${id}"><img src="${imgComp(c)}"></button>`; }
+    h += `</div><button class="op" data-rlista="1" ${scelti.size ? '' : 'disabled'}>Accendi i selezionati</button><button data-r="[]">Rinuncia</button>`;
+  } else if (r.tipo === 'atterraggio_opz') {
+    h += '<b>Atterraggio con i paracadute</b><p>Puoi atterrare senza rischi oppure mettere alla prova l\'Atterraggio per collaudarlo.</p>';
+    h += '<button class="op" data-r="false">Paracadute (sicuro)</button><button data-r="true">Prova l\'Atterraggio</button>';
+  } else {
+    h += '<button data-r="null">Ok</button>';
+  }
+  return h + '</div>';
+}
+
+function finestra() {
+  if (!velo) return '';
+  return `<div class="velo" data-chiudi="1"><div class="box zoom"><img src="${velo}"></div></div>`;
+}
+
+function collega(S, g) {
+  app.querySelectorAll('[data-zoom]').forEach((e) => e.onclick = () => { velo = e.dataset.zoom; disegna(); });
+  app.querySelectorAll('[data-chiudi]').forEach((e) => e.onclick = () => { velo = null; disegna(); });
+  app.querySelectorAll('[data-vista]').forEach((e) => e.onclick = () => { vista = e.dataset.vista; scelti = new Set(); modo = ''; disegna(); });
+  app.querySelectorAll('[data-a]').forEach((e) => e.onclick = () => {
+    const a = JSON.parse(e.dataset.a);
+    if (e.dataset.pulisci) { scelti = new Set(); modo = ''; if (a.t === 'manovra' || a.t === 'assembla') vista = a.t === 'manovra' ? 'veicolo' : 'veicoli'; if (a.t === 'carica') vista = 'veicolo'; }
+    manda(a);
+  });
+  app.querySelectorAll('[data-scegli]').forEach((e) => e.onclick = () => { const id = Number(e.dataset.scegli); if (scelti.has(id)) scelti.delete(id); else scelti.add(id); disegna(); });
+  app.querySelectorAll('[data-veicolo]').forEach((e) => e.onclick = () => { selV = Number(e.dataset.veicolo); vista = 'veicolo'; modo = ''; scelti = new Set(); disegna(); });
+  app.querySelectorAll('[data-modo]').forEach((e) => e.onclick = () => { modo = e.dataset.modo; scelti = new Set(); disegna(); });
+  app.querySelectorAll('[data-manovra]').forEach((e) => e.onclick = () => { man = { dest: '', anni: 0, razzi: [] }; vista = 'manovra'; disegna(); });
+  app.querySelectorAll('[data-dest]').forEach((e) => e.onclick = () => {
+    const v = S.veicoli.find((x) => x.id === selV);
+    const m = D.luoghi[v.luogo].manovre.find((x) => x.a === e.dataset.dest);
+    man = { dest: m.a, anni: m.anni || 0, razzi: [] }; disegna();
+  });
+  app.querySelectorAll('[data-anni]').forEach((e) => e.onclick = () => { man.anni = Number(e.dataset.anni); man.razzi = []; disegna(); });
+  app.querySelectorAll('[data-razzo]').forEach((e) => e.onclick = () => { const id = Number(e.dataset.razzo); const i = man.razzi.indexOf(id); if (i >= 0) man.razzi.splice(i, 1); else man.razzi.push(id); disegna(); });
+  app.querySelectorAll('[data-r]').forEach((e) => e.onclick = () => { scelti = new Set(); rispondi(JSON.parse(e.dataset.r)); });
+  app.querySelectorAll('[data-rlista]').forEach((e) => e.onclick = () => { const l = [...scelti]; scelti = new Set(); rispondi(l); });
+}
+
+avvia();
+</script>
+</body>
+</html>
