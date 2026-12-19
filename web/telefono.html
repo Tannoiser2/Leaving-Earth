@@ -58,6 +58,8 @@ const app = document.getElementById('app');
 let rete = null, slot = -1, gioco = null, inviato = false, D = null;
 let vista = 'agenzia';     // agenzia, negozio, assembla, veicolo, manovra, missioni, diario
 let selV = -1, scelti = new Set(), man = null, velo = null, modo = '';
+let come = -1;            // Stations: indice dell'impresa congiunta per cui si agisce (-1 = la propria agenzia)
+let formaJV = { j: '', socio: -1, mie: 5 };
 const nome0 = localStorage.getItem('le_nome') || '';
 const RAZZI = ['juno', 'atlas', 'soyuz', 'saturn', 'proton'];
 const CAPSULE = ['vostok', 'eagle', 'apollo', 'aldrin', 'shuttle', 'habitat_spazio'];
@@ -94,7 +96,7 @@ function motivoRicerca(g, a) {
 function esc(t) { return String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function anni(n) { return n === 1 ? '1 anno' : n + ' anni'; }
 function nomeLuogo(l) { return (D.luoghi[l] || {}).nome || l; }
-function nomeAg(id) { return (D.agenzie.find((a) => a.id === id) || {}).nome || id; }
+function nomeAg(id) { return (D.agenzie.find((a) => a.id === id) || {}).nome || String(id).toUpperCase(); }
 function imgComp(c) {
   let n = c.t;
   if (n === 'astronauta') n = 'astronauta_' + String(c.n || 'Yuri Gagarin').split(' ')[1].toLowerCase().replace('ä', 'a');
@@ -221,11 +223,22 @@ function disegna() {
   let gi = -1;
   S.giocatori.forEach((g, i) => { if ((g.slot ?? i) === slot) gi = i; });
   if (gi < 0) { app.innerHTML = '<h1>LEAVING EARTH</h1><p>Posto non trovato nella partita.</p>'; return; }
-  const g = S.giocatori[gi];
+  const io = S.giocatori[gi];
   const chi = S.ordine.length ? S.ordine[S.turno % S.ordine.length] : 0;
-  const tocca = !S.finita && chi === gi && !inviato && !gioco.occupato && !(gioco.rich && gioco.rich.slot >= 0);
-  let h = `<h1>${esc(nomeAg(g.agenzia))} · ${esc(g.nome)}</h1>`;
-  h += `<div class="riga grigio">Anno <b class="oro">${S.anno}</b> · <b class="oro">$${g.soldi}</b> · ${punti(g)} punti</div>`;
+  // con un'impresa scelta le pagine mostrano i suoi beni (se si possiede ancora una quota)
+  if (come >= 0 && !(S.giocatori[come] && S.giocatori[come].impresa && !S.giocatori[come].sciolta && quotaDi(S, gi, come) > 0)) come = -1;
+  const g = come >= 0 ? S.giocatori[come] : io;
+  const gIo = gi;
+  if (come >= 0) gi = come;
+  const tocca = !S.finita && chi === gIo && !inviato && !gioco.occupato && !(gioco.rich && gioco.rich.slot >= 0);
+  let h = `<h1>${esc(nomeAg(io.agenzia))} · ${esc(io.nome)}</h1>`;
+  h += `<div class="riga grigio">Anno <b class="oro">${S.anno}</b> · <b class="oro">$${io.soldi}</b> · ${punti(io, S, gIo)} punti</div>`;
+  const imp = impreseDi(S, gIo);
+  if (imp.length) {
+    h += '<div class="riga">' + [`<button class="piccolo ${come < 0 ? 'sel' : ''}" data-come="-1">${esc(nomeAg(io.agenzia))}</button>`]
+      .concat(imp.map((j) => `<button class="piccolo ${come === j ? 'sel' : ''}" data-come="${j}">Agisci: ${esc(S.giocatori[j].nome)}</button>`)).join('') + '</div>';
+    if (come >= 0) h += `<div class="box">Impresa <b class="oro">${esc(g.nome)}</b> · $${g.soldi} · ${punti(g, S, come)} punti propri · le tue quote: ${quotaDi(S, gIo, come)}</div>`;
+  }
   if (gioco.banner) h += `<div class="box oro">${esc(gioco.banner)}</div>`;
   // decisione richiesta a questo telefono
   if (gioco.rich && gioco.rich.slot === slot && !inviato) { app.innerHTML = h + decisione(S, g, gioco.rich.r); collega(S, g); return; }
@@ -236,7 +249,8 @@ function disegna() {
   else h += `<span class="grigio">Turno di ${esc(S.giocatori[chi].nome)} (${esc(nomeAg(S.giocatori[chi].agenzia))})</span>`;
   h += '</div>';
   h += `<div class="riga">${['agenzia', 'veicoli', 'missioni', 'diario'].map((t) => `<button class="piccolo ${vista === t || (t === 'veicoli' && ['veicolo', 'manovra'].includes(vista)) ? 'sel' : ''}" data-vista="${t}">${{ agenzia: 'Agenzia', veicoli: 'Veicoli', missioni: 'Missioni', diario: 'Diario' }[t]}</button>`).join('')}</div>`;
-  if (vista === 'agenzia') h += pagAgenzia(S, g, gi, tocca);
+  if (vista === 'agenzia') h += come >= 0 ? pagImpresa(S, g, come, gIo, tocca) : pagAgenzia(S, g, gi, tocca) + pagImpreseNaz(S, g, gi, tocca);
+  else if (vista === 'formaJV') h += pagFormaJV(S, gi, tocca);
   else if (vista === 'negozio') h += pagNegozio(S, g, tocca);
   else if (vista === 'assembla' || vista === 'carica') h += pagAssembla(S, g, tocca);
   else if (vista === 'veicoli') h += pagVeicoli(S, g, gi);
@@ -249,7 +263,68 @@ function disegna() {
   collega(S, g);
 }
 
-function punti(g) {
+function quotaDi(S, i, j) { const q = (S.giocatori[j] || {}).quote || {}; return q[String(i)] || 0; }
+function impreseDi(S, i) {
+  const r = [];
+  S.giocatori.forEach((p, j) => { if (p.impresa && !p.sciolta && quotaDi(S, i, j) > 0) r.push(j); });
+  return r;
+}
+function puntiPropri(g) {
+  let t = 0;
+  for (const m of g.missioni) t += missione(m).punti || 0;
+  t += g.gettoni || 0;
+  for (const k of (g.caratt || [])) t += ((D.caratteristiche || {})[k.l] || [])[k.k]?.punti || 0;
+  t -= 10 * (g.infezioni || 0);
+  const n = g.morti.length;
+  t -= attiva('st') ? n * (n + 1) : 2 * n;
+  return t;
+}
+function prezzoQuota(S, j) { return Math.floor(puntiPropri(S.giocatori[j])); }
+function pagImpreseNaz(S, g, gi, tocca) {
+  if (!attiva('st')) return '';
+  const naz = S.giocatori.filter((p) => !p.impresa).length;
+  if (naz < 2) return '';
+  let h = '<h2>IMPRESE CONGIUNTE</h2>';
+  const libere = ['esa', 'iri', 'ola', 'usc'].filter((x) => !S.giocatori.some((p) => p.impresa && !p.sciolta && p.agenzia === x));
+  h += `<p class="grigio">Un'impresa costa $10 e divide dieci quote con un'altra agenzia. Chi ha quote ne usa i beni nel proprio turno (pulsanti «Agisci» in alto).</p>`;
+  h += `<button data-vista="formaJV" ${tocca && g.soldi >= 10 && libere.length ? '' : 'disabled'}>Forma un'impresa ($10)</button>`;
+  return h;
+}
+function pagFormaJV(S, gi, tocca) {
+  const libere = ['esa', 'iri', 'ola', 'usc'].filter((x) => !S.giocatori.some((p) => p.impresa && !p.sciolta && p.agenzia === x));
+  if (!libere.includes(formaJV.j)) formaJV.j = libere[0] || '';
+  let h = '<h2>FORMA UN\'IMPRESA ($10)</h2><p class="grigio">Scegli impresa, socio e quote: il socio deve accettare.</p><div class="riga">';
+  h += libere.map((x) => `<button class="piccolo ${formaJV.j === x ? 'sel' : ''}" data-fjv='${JSON.stringify({ j: x })}'>${x.toUpperCase()}</button>`).join('') + '</div><div class="riga">';
+  S.giocatori.forEach((p, k) => { if (!p.impresa && k !== gi) h += `<button class="piccolo ${formaJV.socio === k ? 'sel' : ''}" data-fjv='${JSON.stringify({ socio: k })}'>${esc(p.nome)}</button>`; });
+  h += `</div><div class="riga">Quote tue: <b class="oro">${formaJV.mie}</b> · socio: <b class="oro">${10 - formaJV.mie}</b></div><div class="riga">`;
+  h += `<button class="piccolo" data-fjv='${JSON.stringify({ mie: Math.max(1, formaJV.mie - 1) })}'>- 1</button><button class="piccolo" data-fjv='${JSON.stringify({ mie: Math.min(9, formaJV.mie + 1) })}'>+ 1</button></div>`;
+  const ok = tocca && formaJV.j && formaJV.socio >= 0;
+  h += `<button class="op" ${ok ? `data-a='${JSON.stringify({ t: 'forma_impresa', j: formaJV.j, socio: formaJV.socio, mie: formaJV.mie, _io: 1 })}' data-pulisci="1"` : 'disabled'}>Forma l'impresa</button>`;
+  return h + '<button data-vista="agenzia">Indietro</button>';
+}
+function pagImpresa(S, g, j, gi, tocca) {
+  const pr = prezzoQuota(S, j);
+  const q = (g.quote || {});
+  let h = '<h2>IMPRESA CONGIUNTA</h2><p class="grigio">Non ha turni né fondi annui e usa i tuoi avanzamenti. A fine partita i suoi punti si dividono per quote.</p>';
+  h += '<div class="box">Quote: ' + S.giocatori.map((p, k) => (!p.impresa && q[String(k)]) ? `${esc(nomeAg(p.agenzia))} ${q[String(k)]}` : '').filter((x) => x).join(' · ') + (q.banca ? ` · banca ${q.banca}` : '') + `<br>Una quota vale alla banca <b class="oro">$${pr}</b>.</div>`;
+  h += `<button ${tocca && quotaDi(S, gi, j) > 0 && pr !== 0 ? `data-a='${JSON.stringify({ t: 'vendi_quota', j, _io: 1 })}'` : 'disabled'}>Vendi una quota</button>`;
+  h += `<button ${tocca && (q.banca || 0) > 0 && S.giocatori[gi].soldi >= pr ? `data-a='${JSON.stringify({ t: 'compra_quota', j, _io: 1 })}'` : 'disabled'}>Compra una quota</button>`;
+  h += '<h2>MAGAZZINO DELL\'IMPRESA</h2>';
+  if (!g.magazzino.length) h += '<p class="grigio">Vuoto: si compra con i soldi dell\'impresa.</p>';
+  else h += '<div class="carte">' + g.magazzino.map((c) => `<button class="carta" data-zoom="${imgComp(c)}"><img src="${imgComp(c)}"></button>`).join('') + '</div>';
+  h += `<button class="op" data-vista="negozio" ${tocca ? '' : 'disabled'}>Negozio</button>`;
+  h += `<button data-vista="assembla" ${tocca && g.magazzino.length ? '' : 'disabled'}>Assembla un veicolo</button>`;
+  return h;
+}
+
+function punti(g, S, gi) {
+  let t = puntiPropri(g);
+  if (S && gi !== undefined && !g.impresa) S.giocatori.forEach((p, j) => { if (p.impresa && !p.sciolta) t += puntiPropri(p) * quotaDi(S, gi, j) / 10; });
+  const i = Math.floor(t);
+  return Math.abs(t - i) > 0.01 ? i + '½' : (Math.abs(t - Math.round(t)) > 0.01 ? t.toFixed(1) : String(Math.round(t)));
+}
+
+function puntiVecchi(g) {
   let t = 0;
   for (const m of g.missioni) t += missione(m).punti || 0;
   t += g.gettoni || 0;
@@ -399,7 +474,7 @@ function pagMissioni(S) {
   let h = '<h2>MISSIONI IN GIOCO</h2><div class="carte">';
   h += S.missioni.map((m) => `<button class="carta" data-zoom="${imgMissione(m)}"><img src="${imgMissione(m)}"></button>`).join('');
   h += '</div><h2>AGENZIE</h2>';
-  for (const p of S.giocatori) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => missione(m).nome).join(', ') || 'nessuna missione'}</span></div>`;
+  for (const [i, p] of S.giocatori.entries()) if (!p.sciolta) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p, S, i)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => missione(m).nome).join(', ') || 'nessuna missione'}</span></div>`;
   return h;
 }
 
@@ -436,6 +511,9 @@ function decisione(S, g, r) {
     h += '<b>Il pilota aiuta l\'esplorazione</b><p>Tocca la caratteristica da scoprire.</p><div class="carte">';
     for (const k of r.scelte) h += `<button class="carta" data-r="${k}"><img src="img/caratteristiche/${r.luogo}_${k}.webp"></button>`;
     h += '</div>';
+  } else if (r.tipo === 'accetta_impresa') {
+    h += `<b>Impresa congiunta ${esc(String(r.impresa).toUpperCase())}</b><p>${esc(S.giocatori[r.da].nome)} ti propone ${r.quote} quote su dieci, gratis. Con una quota usi i beni dell'impresa e a fine partita ricevi la tua parte dei suoi punti.</p>`;
+    h += '<button class="op" data-r="true">Accetta</button><button data-r="false">Rifiuta</button>';
   } else if (r.tipo === 'costruisci') {
     h += '<b>Montare l\'habitat di superficie?</b><p>Diventa un habitat da 20 posti schermato dalla radiazione, ma non si sposterà più.</p>';
     h += '<button class="op" data-r="true">Monta l\'habitat</button><button data-r="false">Non ancora</button>';
@@ -454,8 +532,12 @@ function collega(S, g) {
   app.querySelectorAll('[data-zoom]').forEach((e) => e.onclick = () => { velo = e.dataset.zoom; disegna(); });
   app.querySelectorAll('[data-chiudi]').forEach((e) => e.onclick = () => { velo = null; disegna(); });
   app.querySelectorAll('[data-vista]').forEach((e) => e.onclick = () => { vista = e.dataset.vista; scelti = new Set(); modo = ''; disegna(); });
+  app.querySelectorAll('[data-come]').forEach((e) => e.onclick = () => { come = Number(e.dataset.come); vista = 'agenzia'; selV = -1; disegna(); });
+  app.querySelectorAll('[data-fjv]').forEach((e) => e.onclick = () => { Object.assign(formaJV, JSON.parse(e.dataset.fjv)); disegna(); });
   app.querySelectorAll('[data-a]').forEach((e) => e.onclick = () => {
     const a = JSON.parse(e.dataset.a);
+    if (a._io) delete a._io;
+    else if (come >= 0 && a.t !== 'fine_turno') a.come = come;
     if (e.dataset.pulisci) { scelti = new Set(); modo = ''; if (a.t === 'manovra' || a.t === 'assembla') vista = a.t === 'manovra' ? 'veicolo' : 'veicoli'; if (a.t === 'carica') vista = 'veicolo'; }
     manda(a);
   });

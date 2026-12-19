@@ -521,6 +521,12 @@ func _atto_rete(slot: int, k: String, v: String) -> void:
 	if a.get("t", "") != "alieno" and chi != R.g_corrente():
 		_pubblica()
 		return
+	# Stations: un telefono può agire per un'impresa congiunta di cui ha quote
+	var come := int(a.get("come", -1))
+	if come >= 0 and R.e_impresa(come) and R.quote_di(chi, come) > 0:
+		a.erase("come")
+		await comando(a, come)
+		return
 	await comando(a, chi)
 
 func _ricevi_gioco(d: String) -> void:

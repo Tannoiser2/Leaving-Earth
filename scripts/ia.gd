@@ -197,6 +197,12 @@ func progetto(mid: String) -> Dictionary:
 		return {}
 	p.missione = mid
 	p.punti = int(m.punti)
+	# Stations: un equipaggio che resta nel luogo dell'occupazione frutta gettoni ogni anno
+	if R.st() and p.get("resta", false) and p.carico.has("astronauta") and R.S.get("occupazione", "") != "":
+		var mo := Dati.missione(R.S.occupazione)
+		if mo.luogo == p.get("dest", ""):
+			var anni_rimasti := int(R.S.get("anno_fine", Dati.ANNO_FINE)) - int(R.S.anno) - int(p.anni)
+			p.punti += int(float(mo.gettoni) * clampf(float(anni_rimasti), 0.0, 4.0) * 0.6)
 	return p
 
 ## da dove si rileva comodamente un luogo
@@ -394,9 +400,94 @@ func scegli_progetto(nuovo := false) -> Dictionary:
 		if v > best:
 			best = v
 			migliore = p
+	var po := _p_occupazione()
+	if valuta(po) > best:
+		migliore = po
+		best = valuta(po)
+	for pe in _p_esplorazioni():
+		if valuta(pe) > best:
+			migliore = pe
+			best = valuta(pe)
 	if not nuovo:
 		pl.ia_progetto = migliore.get("missione", "")
 	return migliore
+
+## Stations: una sonda che atterra in un luogo rivelato pesca una caratteristica; vale quanto le carte da punti del mazzo
+## (in media, contando la composizione rimasta, non l'ordine) meno il rischio di perdere la sonda
+func _p_esplorazioni() -> Array:
+	var out := []
+	if not R.st():
+		return out
+	for l in R.S.get("caratt", {}):
+		if _in_corso("esplora_" + l) or not Dati.LUOGHI.get(l, {}).get("corpo", false):
+			continue
+		var mazzo: Array = R.S.caratt[l].mazzo
+		if mazzo.is_empty():
+			continue
+		# luogo ancora coperto: rivelarlo da lontano apre caratteristiche e vita
+		if not R.rivelato(l):
+			if R.conosce(g, l):
+				continue
+			var pr := _p_rivela(l)
+			if not pr.is_empty():
+				pr.missione = "esplora_" + l
+				pr.punti = 1.5
+				out.append(pr)
+			continue
+		if not R.puo_esplorare_caratt(l):
+			continue
+		var ev := 0.0
+		var ev_rit := 0.0
+		for k in mazzo:
+			var f: Dictionary = Dati.CARATTERISTICHE[l][int(k)]
+			if f.l == "B":
+				ev += float(f.get("punti", 0))
+			elif f.l in ["E", "I", "J", "L"]:
+				ev_rit += float(f.get("punti", 0)) + float(f.get("soldi", 0)) / 10.0
+			elif f.l == "K":
+				ev -= 0.5
+		ev /= float(mazzo.size())
+		ev_rit /= float(mazzo.size())
+		var p := {}
+		if ev_rit > 0.4:
+			p = _p_viaggio(["sonda"], l, true, [], true)
+			if not p.is_empty():
+				p.campione_luogo = l
+				p.punti = ev + ev_rit
+		if p.is_empty() and ev > 0.3:
+			p = _p_viaggio(["sonda"], l, false, [])
+			if not p.is_empty():
+				p.punti = ev
+		if p.is_empty():
+			continue
+		p.missione = "esplora_" + l
+		out.append(p)
+	return out
+
+## Stations, occupazione orbitale: un equipaggio di due in orbita con cibo per qualche anno, poi rientra (passo 1c)
+func _p_occupazione() -> Dictionary:
+	if not R.st() or R.S.get("occupazione", "") == "":
+		return {}
+	var mo := Dati.missione(R.S.occupazione)
+	if mo.luogo != "orbita_terrestre" or _in_corso("occupazione"):
+		return {}
+	for v in R.veicoli_di(g):
+		if v.luogo == "orbita_terrestre" and not R.astronauti(v).is_empty():
+			return {}
+	var anni_rimasti := int(R.S.get("anno_fine", Dati.ANNO_FINE)) - int(R.S.anno)
+	var anni := clampi(anni_rimasti, 0, 4)
+	if anni < 1:
+		return {}
+	var carico := ["apollo", "astronauta", "astronauta", "medicinali"]
+	for k in anni:
+		carico.append("cibo")
+	var p := _p_viaggio(carico, "orbita_terrestre", false, ["rientro", "supporto"])
+	if p.is_empty():
+		return {}
+	p.missione = "occupazione"
+	p.resta = true
+	p.punti = float(mo.gettoni) * float(anni) * 0.7
+	return p
 
 func _in_corso(mid: String) -> bool:
 	for v in R.veicoli_di(g):
@@ -505,6 +596,10 @@ func gioca_turno() -> void:
 				R.cura(g, int(v.id))
 			if v.comp.any(func(c): return c.t != "astronauta" and c.get("d", false)) and R.puo_riparare(v):
 				R.ripara(g, int(v.id))
+		# 1c. equipaggi in orbita terrestre che non hanno più motivo di restare (missione fatta) o restano senza cibo: a casa
+		for v in R.veicoli_di(g).duplicate():
+			if R.S.veicoli.has(v) and await _rientra_se_serve(v):
+				fatto = true
 		# 2. tecnologia aliena
 		if int(R.S.giocatori[g].get("alieni", 0)) > 0:
 			_usa_alieno()
@@ -518,6 +613,29 @@ func gioca_turno() -> void:
 	await _spendi_avanzi()
 	if R.puo_agire(g):
 		await R.fine_turno(g)
+
+func _rientra_se_serve(v: Dictionary) -> bool:
+	if v.luogo != "orbita_terrestre" or int(v.tempo) > 0:
+		return false
+	var ast := R.astronauti(v)
+	if ast.is_empty():
+		return false
+	var pi: Dictionary = v.get("piano", {})
+	if not pi.is_empty() and int(pi.get("i", 0)) < pi.get("manovre", []).size():
+		return false
+	var fame: bool = R._unita(v, R.tipo_viveri()) < int(ceil(ast.size() / 5.0))
+	var mid: String = pi.get("missione", "")
+	var inutile: bool = mid == "" or not R.S.missioni.has(mid)
+	if R.st() and R.S.get("occupazione", "") != "" and Dati.missione(R.S.occupazione).luogo == "orbita_terrestre" and not fame:
+		inutile = false
+	if not fame and not inutile:
+		return false
+	if not v.comp.any(func(c): return R.e_capsula(c) and Dati.COMPONENTI[c.t].get("scudo", false) or c.t in ["vostok", "apollo", "aldrin", "shuttle"]):
+		return false
+	var esito = await R.manovra(g, int(v.id), "terra", 0, [])
+	if esito == "ok" and R.S.veicoli.has(v):
+		v.erase("piano")
+	return true
 
 func _usa_alieno() -> void:
 	var p: Dictionary = R.S.giocatori[g]
