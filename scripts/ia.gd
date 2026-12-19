@@ -19,40 +19,46 @@ func _init(regole: Regole, giocatore: int) -> void:
 
 # =================================================================== percorsi
 ## percorsi da un luogo a un altro: liste di manovre {da,a,diff,anni,rischi}. Cerca i più economici in difficoltà totale.
-static func percorsi(da: String, a: String, max_n := 3) -> Array:
-	var trovati := []
-	var coda := [[da]]
-	while not coda.is_empty() and trovati.size() < 40:
-		var p: Array = coda.pop_front()
-		var ultimo: String = p[-1]
-		if ultimo == a:
-			trovati.append(p)
-			continue
-		if p.size() > 8:
-			continue
-		for m in Dati.LUOGHI.get(ultimo, {}).get("manovre", []):
-			if m.get("auto", false) and m.a == "perso":
-				continue
-			if p.has(m.a):
-				continue
-			var n := p.duplicate()
-			n.append(m.a)
-			coda.append(n)
+## ricerca "al meglio" sui percorsi semplici, dal più economico (difficoltà ×10 + anni); aero = usa anche l'aerofrenata
+static func percorsi(da: String, a: String, max_n := 3, aero := false) -> Array:
 	var out := []
-	for p in trovati:
-		var mv := []
-		var tot := 0
-		var anni := 0
-		for i in p.size() - 1:
-			var m := Dati.manovra(p[i], p[i + 1])
-			var x := m.duplicate()
-			x.da = p[i]
-			mv.append(x)
-			tot += int(m.get("diff", 0))
-			anni += int(m.get("anni", 0))
-		out.append({"luoghi": p, "manovre": mv, "diff": tot, "anni": anni})
-	out.sort_custom(func(x, y): return x.diff * 10 + x.anni < y.diff * 10 + y.anni)
-	return out.slice(0, max_n)
+	var coda := [{"luoghi": [da], "chiavi": [], "costo": 0}]
+	var espansi := 0
+	while not coda.is_empty() and out.size() < max_n and espansi < 4000:
+		# estrae il percorso più economico
+		var bi := 0
+		for k in coda.size():
+			if int(coda[k].costo) < int(coda[bi].costo):
+				bi = k
+		var p: Dictionary = coda[bi]
+		coda.remove_at(bi)
+		espansi += 1
+		var ultimo: String = p.luoghi[-1]
+		if ultimo == a:
+			var mv := []
+			var tot := 0
+			var anni := 0
+			for i in p.chiavi.size():
+				var m := Dati.manovra(p.luoghi[i], p.chiavi[i])
+				var x := m.duplicate()
+				x.da = p.luoghi[i]
+				x.k = p.chiavi[i]
+				mv.append(x)
+				tot += int(m.get("diff", 0))
+				anni += int(m.get("anni", 0))
+			out.append({"luoghi": p.luoghi, "manovre": mv, "diff": tot, "anni": anni})
+			continue
+		if p.luoghi.size() > 10:
+			continue
+		for m in Dati.manovre_di(ultimo):
+			if m.a == "perso" or p.luoghi.has(m.a):
+				continue
+			if m.get("aero", false) and not aero:
+				continue
+			var n := {"luoghi": p.luoghi + [m.a], "chiavi": p.chiavi + [Dati.chiave(m)],
+				"costo": int(p.costo) + int(m.get("diff", 0)) * 10 + int(m.get("anni", 0)) + 1}
+			coda.append(n)
+	return out
 
 # =================================================================== razzi
 ## combinazione di razzi più economica per spingere `carico` con difficoltà `diff`.
@@ -65,8 +71,8 @@ static func combinazione(carico: int, diff: int, disponibili: Array, limite := {
 	if _memo.has(chiave):
 		return _memo[chiave]
 	var mx := {}
-	var base := {"saturn": 5, "soyuz": 7, "atlas": 7, "juno": 9}
-	for t in ["saturn", "soyuz", "atlas", "juno"]:
+	var base := {"saturn": 5, "proton": 5, "soyuz": 7, "atlas": 7, "juno": 9}
+	for t in ["saturn", "proton", "soyuz", "atlas", "juno"]:
 		if not disponibili.has(t):
 			mx[t] = 0
 		elif limite.is_empty():
@@ -76,27 +82,29 @@ static func combinazione(carico: int, diff: int, disponibili: Array, limite := {
 	var best := {}
 	var bp := 1 << 40
 	for a in range(mx.saturn + 1):
-		for b in range(mx.soyuz + 1):
-			for c in range(mx.atlas + 1):
-				for d in range(mx.juno + 1):
-					var n := a + b + c + d
-					if n == 0:
-						continue
-					var m := a * 20 + b * 9 + c * 4 + d
-					var s := a * 200 + b * 80 + c * 27 + d * 4
-					if s < (carico + m) * diff:
-						continue
-					var co := a * 15 + b * 8 + c * 5 + d
-					var pt := co * 1000 + n * 30 + m
-					if pt < bp:
-						bp = pt
-						var r := {}
-						if a: r.saturn = a
-						if b: r.soyuz = b
-						if c: r.atlas = c
-						if d: r.juno = d
-						best = {"razzi": r, "massa": m, "costo": co, "spinta": s, "n": n}
-					break  # con più juno costa solo di più
+		for e in range(mx.proton + 1):
+			for b in range(mx.soyuz + 1):
+				for c in range(mx.atlas + 1):
+					for d in range(mx.juno + 1):
+						var n := a + e + b + c + d
+						if n == 0:
+							continue
+						var m := a * 20 + e * 6 + b * 9 + c * 4 + d
+						var s := a * 200 + e * 70 + b * 80 + c * 27 + d * 4
+						if s < (carico + m) * diff:
+							continue
+						var co := a * 15 + e * 12 + b * 8 + c * 5 + d
+						var pt := co * 1000 + n * 30 + m
+						if pt < bp:
+							bp = pt
+							var r := {}
+							if a: r.saturn = a
+							if e: r.proton = e
+							if b: r.soyuz = b
+							if c: r.atlas = c
+							if d: r.juno = d
+							best = {"razzi": r, "massa": m, "costo": co, "spinta": s, "n": n}
+						break  # con più juno costa solo di più
 	_memo[chiave] = best
 	return best
 
@@ -129,20 +137,36 @@ func progetto(mid: String) -> Dictionary:
 		"luogo":
 			p = _p_viaggio(["sonda"], m.luogo, false, [])
 		"rivela":
-			p = _p_rivela(m.luogo)
+			if m.has("luoghi"):
+				p = _p_rivela_molti(m.luoghi)
+			else:
+				p = _p_rivela(m.luogo)
+		"galileo":
+			p = _p_viaggio(["galileo"], _vicino(m.luogo), false, ["rilevamento"])
+			if not p.is_empty():
+				p.galileo = m.luogo
+		"esploratore":
+			p = _p_viaggio(["esploratore"], m.luogo, false, [])
+			if not p.is_empty():
+				p.esploratore = true
 		"campione":
-			p = _p_viaggio(["sonda"], m.luogo, true, [], true)
+			var dest: String = "orbita_saturno" if m.luogo == "saturno" else m.luogo
+			p = _p_viaggio(["sonda"], dest, true, [], true)
+			if not p.is_empty():
+				p.campione_luogo = m.luogo
 		"vita":
 			var dove := ""
-			for l in ["luna", "marte", "venere"]:
-				if R.rivelato(l) and R.carta_luogo(l).get("vita", false):
+			for l in R.S.luoghi:
+				if R.rivelato(l) and R.carta_luogo(l).get("vita", false) and Dati.LUOGHI.get(l, {}).get("corpo", false):
 					dove = l
 			if dove == "":
-				for l in ["luna", "marte", "venere"]:
-					if R.conosce(g, l) and R.carta_luogo(l).get("vita", false):
+				for l in R.S.luoghi:
+					if R.conosce(g, l) and R.carta_luogo(l).get("vita", false) and Dati.LUOGHI.get(l, {}).get("corpo", false):
 						dove = l
 			if dove != "":
 				p = _p_viaggio(["sonda"], dove, true, [], true)
+				if not p.is_empty():
+					p.campione_luogo = dove
 		"uomo":
 			if m.luogo == "spazio":
 				p = _p_viaggio(["vostok", "astronauta"], "suborbitale", false, ["rientro"])
@@ -159,31 +183,56 @@ func progetto(mid: String) -> Dictionary:
 	p.punti = int(m.punti)
 	return p
 
+## da dove si rileva comodamente un luogo
+func _vicino(l: String) -> String:
+	return {"luna": "sorvolo_lunare", "marte": "sorvolo_marte", "venere": "sorvolo_venere", "mercurio": "sorvolo_mercurio",
+		"phobos": "orbita_marte", "cerere": "interno", "giove": "sorvolo_giove", "io": "sorvolo_giove", "europa": "sorvolo_giove",
+		"ganimede": "sorvolo_giove", "callisto": "sorvolo_giove", "saturno": "sorvolo_saturno", "titano": "sorvolo_saturno",
+		"encelado": "sorvolo_saturno", "urano": "sorvolo_urano", "nettuno": "sorvolo_nettuno"}.get(l, "")
+
 func _p_rivela(l: String) -> Dictionary:
 	if l == "radiazione":
 		return {}
 	# rilevamento da un'orbita vicina: costa poco e non rischia l'atterraggio
-	var vicino := {"luna": "sorvolo_lunare", "marte": "sorvolo_marte", "venere": "sorvolo_venere", "mercurio": "sorvolo_mercurio",
-		"phobos": "orbita_marte", "cerere": "interno"}
-	var p := _p_viaggio(["sonda"], vicino.get(l, ""), false, ["rilevamento"])
+	var p := _p_viaggio(["sonda"], _vicino(l), false, ["rilevamento"])
 	if not p.is_empty():
-		p.rileva = l
+		p.rileva = [l]
 	return p
+
+## più luoghi da rivelare: serve un punto di osservazione stabile (un'orbita) da cui si vedano tutti
+func _p_rivela_molti(luoghi: Array) -> Dictionary:
+	var resta := luoghi.filter(func(l): return not R.rivelato(l))
+	if resta.is_empty():
+		return {}
+	for punto in ["orbita_giove", "orbita_saturno"]:
+		var vede := R.rilevabili({"luogo": punto, "comp": []})
+		var tutti := true
+		for l in resta:
+			if not vede.has(l):
+				tutti = false
+		if tutti:
+			var p := _p_viaggio(["sonda", "sonda"], punto, false, ["rilevamento"])
+			if not p.is_empty():
+				p.rileva = resta
+			return p
+	return {}
 
 ## viaggio con carico utile fino a `dest`, eventuale ritorno sulla Terra con campione.
 ## Prova più percorsi e più insiemi di razzi e tiene il più economico (ricerche comprese).
 func _p_viaggio(carico: Array, dest: String, ritorno: bool, req: Array, campione := false) -> Dictionary:
 	if dest == "" or (R.S.luoghi.has(dest) and R.conosce(g, dest) and R.carta_luogo(dest).get("distrutto", false)):
 		return {}
-	var andate := percorsi("terra", dest, 4)
-	var ritorni := percorsi(dest, "terra", 3) if ritorno else [{"manovre": []}]
-	var posseduti: Array = Dati.RAZZI.filter(func(t): return R.ha_av(g, t))
+	var aero := R.ha_av(g, "aerofrenata") and R.esiti_su(g, "aerofrenata") <= 1
+	var andate := percorsi("terra", dest, 4, aero)
+	var ritorni := percorsi(dest, "terra", 3, aero) if ritorno else [{"manovre": []}]
+	var tutti_razzi: Array = Dati.razzi().filter(func(t): return R.ha_av(g, t) or not R.motivo_ricerca(g, t).begins_with("serve prima"))
+	var posseduti: Array = Dati.razzi().filter(func(t): return R.ha_av(g, t))
 	var insiemi := [posseduti]
-	for t in Dati.RAZZI:
+	for t in tutti_razzi:
 		if not posseduti.has(t):
 			insiemi.append(posseduti + [t])
 	if posseduti.size() < 3:
-		insiemi.append(Dati.RAZZI.duplicate())
+		insiemi.append(tutti_razzi.duplicate())
 	var migliore := {}
 	for an in andate:
 		for ri in ritorni:
@@ -208,11 +257,35 @@ func _p_calcola(carico: Array, manovre: Array, dove_campione: int, req: Array, c
 		if rq != "" and not avz.has(rq):
 			avz.append(rq)
 	var anni := 0
-	for m in manovre:
+	var anno := int(R.S.anno)
+	for k in manovre.size():
+		var m: Dictionary = manovre[k]
+		# fionde: solo negli anni del calendario; nei luoghi stabili si può aspettare, nei sorvoli no
+		if m.has("fionda"):
+			var anni_ok: Array = Dati.FIONDE.get(m.fionda, [])
+			var instabile := false
+			for x in Dati.manovre_di(m.da):
+				if x.get("auto", false):
+					instabile = true
+			if not anni_ok.has(anno):
+				if instabile:
+					return {}
+				var prossimo := -1
+				for y in anni_ok:
+					if int(y) > anno:
+						prossimo = int(y)
+						break
+				if prossimo < 0:
+					return {}
+				anni += prossimo - anno
+				anno = prossimo
 		anni += int(m.get("anni", 0))
+		anno += int(m.get("anni", 0))
 		for r in m.get("rischi", []) + m.get("arrivo", []):
 			if r == "att" and not avz.has("atterraggio"):
 				avz.append("atterraggio")
+			if r == "aero" and not avz.has("aerofrenata"):
+				avz.append("aerofrenata")
 	var massa := 0
 	for t in carico:
 		massa += int(Dati.COMPONENTI[t].massa)
@@ -232,14 +305,14 @@ func _p_calcola(carico: Array, manovre: Array, dove_campione: int, req: Array, c
 	var ricerca := 0
 	for a in avz:
 		if not R.ha_av(g, a):
-			ricerca += Dati.COSTO_RICERCA
+			ricerca += R.costo_ricerca(a)
 	return {"carico": carico, "manovre": manovre, "carichi": carichi, "stadi": piano.stadi, "costo": costo,
 		"ricerca": ricerca, "avanzamenti": avz, "anni": anni, "campione_dopo": dove_campione}
 
 func valuta(p: Dictionary) -> float:
 	if p.is_empty():
 		return -1.0
-	var anni_rimasti := Dati.ANNO_FINE - int(R.S.anno)
+	var anni_rimasti := int(R.S.get("anno_fine", Dati.ANNO_FINE)) - int(R.S.anno)
 	if int(p.anni) > anni_rimasti:
 		return -1.0
 	var spesa := float(p.costo + p.ricerca) + 4.0
@@ -320,7 +393,7 @@ func decidi(r: Dictionary):
 
 func _scegli_danno(r: Dictionary) -> int:
 	var v := R.veicolo(int(r.veicolo))
-	var ordine := ["ionico", "juno", "atlas", "soyuz", "saturn", "sonda", "eagle", "aldrin", "apollo", "vostok", "astronauta"]
+	var ordine := ["ionico", "juno", "atlas", "soyuz", "proton", "saturn", "sonda", "esploratore", "galileo", "eagle", "aldrin", "apollo", "vostok", "astronauta"]
 	var best: int = int(r.scelte[0])
 	var bi := 99
 	for id in r.scelte:
@@ -338,6 +411,12 @@ var assemblati := 0
 
 func gioca_turno() -> void:
 	assemblati = 0
+	# partenza rapida (Outer Planets): due avanzamenti gratis senza esiti, i più rischiosi
+	for a in ["saturn", "atterraggio", "rientro", "soyuz", "supporto", "atlas"]:
+		if int(R.S.giocatori[g].get("gratis", 0)) <= 0:
+			break
+		if R.motivo_ricerca(g, a) == "":
+			await R.ricerca(g, a)
 	var giri := 0
 	while giri < 30 and R.puo_agire(g) and not R.S.finita:
 		giri += 1
@@ -397,7 +476,7 @@ func _costruisci() -> bool:
 	# avanzamenti
 	for a in p.avanzamenti:
 		if not R.ha_av(g, a):
-			if pl.soldi >= Dati.COSTO_RICERCA:
+			if R.motivo_ricerca(g, a) == "":
 				await R.ricerca(g, a)
 				fatto = true
 			else:
@@ -451,7 +530,8 @@ func _costruisci() -> bool:
 		R.S.giocatori[g].collaudi = cl
 	var v := R.veicolo(vid)
 	v.piano = {"missione": p.missione, "manovre": p.manovre, "carichi": p.carichi, "stadi": p.stadi, "i": 0,
-		"campione_dopo": p.campione_dopo, "rileva": p.get("rileva", ""), "resta": p.get("resta", false)}
+		"campione_dopo": p.campione_dopo, "rileva": p.get("rileva", []), "resta": p.get("resta", false),
+		"galileo": p.get("galileo", ""), "esploratore": p.get("esploratore", false), "campione_luogo": p.get("campione_luogo", "")}
 	await _porta_avanti(v)
 	return true
 
@@ -505,19 +585,44 @@ func _porta_avanti(v: Dictionary) -> bool:
 	while R.S.veicoli.has(v) and int(v.tempo) == 0 and passi < 12:
 		passi += 1
 		var i := int(pi.i)
-		# rilevamento
-		if pi.get("rileva", "") != "" and i >= pi.manovre.size():
-			var l: String = pi.rileva
-			if not R.rivelato(l) and R.rilevabili(v).has(l):
+		# rilevamento (uno per sonda per turno)
+		var da_rilevare: Array = []
+		var rv = pi.get("rileva", [])
+		if rv is Array:
+			da_rilevare = rv
+		elif str(rv) != "":
+			da_rilevare = [str(rv)]
+		if not da_rilevare.is_empty() and i >= pi.manovre.size():
+			for l in da_rilevare.duplicate():
+				if R.rivelato(l):
+					da_rilevare.erase(l)
+					continue
+				if not R.S.veicoli.has(v) or not R.puo_rilevare(g, v) or not R.rilevabili(v).has(l):
+					break
 				await R.rileva(g, int(v.id), l)
 				fatto = true
-				if not R.rivelato(l) and R.S.veicoli.has(v):
-					# riprova finché ci sono esiti da togliere (il prossimo turno)
-					return fatto
-			pi.rileva = ""
+				if R.rivelato(l):
+					da_rilevare.erase(l)
+			pi.rileva = da_rilevare
+			if not da_rilevare.is_empty() and R.S.veicoli.has(v):
+				return fatto
+		# rilevamento avanzato con la Galileo
+		if pi.get("galileo", "") != "" and i >= pi.manovre.size():
+			var lg: String = pi.galileo
+			if _missione_galileo(lg) == "":
+				pi.galileo = ""
+			elif R.puo_rilevare(g, v) and R.rilevabili(v).has(lg):
+				await R.rileva(g, int(v.id), lg)
+				return true
+			else:
+				return fatto
+		# carico esploratore
+		if pi.get("esploratore", false) and i >= pi.manovre.size() and R.puo_scartare_esploratore(v):
+			R.scarta_esploratore(g, int(v.id))
+			return true
 		# campione
 		if i - 1 == int(pi.campione_dopo) and not _ha_campione(v) and R.puo_campionare(v):
-			R.campiona(g, int(v.id))
+			R.campiona(g, int(v.id), pi.get("campione_luogo", ""))
 			fatto = true
 		if i >= pi.manovre.size():
 			# arrivato: se resta (stazione) aspetta, altrimenti sulla Terra si smonta
@@ -527,6 +632,9 @@ func _porta_avanti(v: Dictionary) -> bool:
 		var m: Dictionary = pi.manovre[i]
 		if m.da != v.luogo:
 			# fuori rotta: ripianifica da qui
+			return fatto
+		if R.motivo_manovra(m) != "":
+			# fionda non ancora disponibile: si aspetta
 			return fatto
 		var anni := int(m.get("anni", 0))
 		var razzi := _scegli_razzi(v, i)
@@ -539,12 +647,19 @@ func _porta_avanti(v: Dictionary) -> bool:
 					R.S.giocatori[g].ia_progetto = mid
 				return true
 			return fatto
-		var esito = await R.manovra(g, int(v.id), m.a, anni, razzi)
+		var esito = await R.manovra(g, int(v.id), m.get("k", m.a), anni, razzi)
 		fatto = true
 		if esito != "ok":
 			return fatto
 		pi.i = i + 1
 	return fatto
+
+func _missione_galileo(l: String) -> String:
+	for mid in R.S.missioni:
+		var m := Dati.missione(mid)
+		if m.tipo == "galileo" and m.luogo == l:
+			return mid
+	return ""
 
 func _ha_campione(v: Dictionary) -> bool:
 	for c in v.comp:
@@ -602,19 +717,21 @@ func _comb_bordo(massa_tot: int, diff: int, lim: Dictionary) -> Dictionary:
 	var best := {}
 	var bs := 1 << 40
 	for a in range(int(lim.get("saturn", 0)) + 1):
-		for b in range(int(lim.get("soyuz", 0)) + 1):
-			for c in range(int(lim.get("atlas", 0)) + 1):
-				for d in range(int(lim.get("juno", 0)) + 1):
-					var s := a * 200 + b * 80 + c * 27 + d * 4
-					if a + b + c + d == 0 or s < massa_tot * diff:
-						continue
-					if s < bs:
-						bs = s
-						best = {}
-						if a: best.saturn = a
-						if b: best.soyuz = b
-						if c: best.atlas = c
-						if d: best.juno = d
+		for e in range(int(lim.get("proton", 0)) + 1):
+			for b in range(int(lim.get("soyuz", 0)) + 1):
+				for c in range(int(lim.get("atlas", 0)) + 1):
+					for d in range(int(lim.get("juno", 0)) + 1):
+						var s := a * 200 + e * 70 + b * 80 + c * 27 + d * 4
+						if a + e + b + c + d == 0 or s < massa_tot * diff:
+							continue
+						if s < bs:
+							bs = s
+							best = {}
+							if a: best.saturn = a
+							if e: best.proton = e
+							if b: best.soyuz = b
+							if c: best.atlas = c
+							if d: best.juno = d
 	return best
 
 func _massa_id(v: Dictionary, id: int) -> int:
@@ -631,7 +748,7 @@ func _spendi_avanzi() -> void:
 	await _prove_a_terra()
 	var voglia := ["juno", "atlas", "rilevamento", "soyuz", "atterraggio", "rientro", "saturn", "supporto", "rendezvous"]
 	for a in voglia:
-		if p.soldi >= Dati.COSTO_RICERCA and not R.ha_av(g, a):
+		if R.motivo_ricerca(g, a) == "":
 			# solo se servirà per qualche missione ancora in gioco
 			if _serve_av(a):
 				await R.ricerca(g, a)
@@ -661,7 +778,7 @@ func _prove_a_terra() -> void:
 		for st in prossimo.stadi:
 			for t in st:
 				servono[t] = true
-	for t in ["juno", "atlas", "soyuz", "saturn"]:
+	for t in ["juno", "atlas", "soyuz", "proton", "saturn"]:
 		if not servono.has(t) or not R.ha_av(g, t) or R.esiti_su(g, t) < 2:
 			continue
 		var costo := int(Dati.COMPONENTI[t].costo)

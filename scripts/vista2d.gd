@@ -33,7 +33,7 @@ func _ready() -> void:
 	mondo = Mondo.new()
 	mondo.vista = self
 	mondo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mondo.size = Carte.DIM_TAVOLO * U
+	mondo.size = Carte.dim() * U
 	add_child(mondo)
 	resized.connect(func(): if mondo.scale.x < 0.02 or not _inquadrato: inquadra())
 
@@ -42,12 +42,13 @@ var _inquadrato := false
 func inquadra() -> void:
 	if size.x < 20 or size.y < 20:
 		return
-	var dim := Carte.DIM_TAVOLO * U + Vector2(60, 60)
+	mondo.size = Carte.dim() * U
+	var dim := Carte.dim() * U + Vector2(60, 60)
 	var sc: float = minf(size.x / dim.x, size.y / dim.y)
 	mondo.rotation = 0.0
 	mondo.pivot_offset = Vector2.ZERO
 	mondo.scale = Vector2(sc, sc)
-	mondo.position = (size - Carte.DIM_TAVOLO * U * sc) / 2.0
+	mondo.position = (size - Carte.dim() * U * sc) / 2.0
 	_inquadrato = true
 	ridisegna()
 
@@ -61,7 +62,7 @@ func _tx(p: String) -> Texture2D:
 	return _tex[p]
 
 func centro(l: String) -> Vector2:
-	return Carte.POS.get(l, Vector2.ZERO) * U + Vector2(LATO, LATO) / 2.0
+	return Carte.pos().get(l, Vector2.ZERO) * U + Vector2(LATO, LATO) / 2.0
 
 # ------------------------------------------------------------------ disegno
 func _disegna(c: Control) -> void:
@@ -69,9 +70,9 @@ func _disegna(c: Control) -> void:
 		return
 	# rotte: una linea per coppia di luoghi collegati
 	var fatte := {}
-	for l in Carte.POS:
-		for m in Dati.LUOGHI.get(l, {}).get("manovre", []):
-			if not Carte.POS.has(m.a):
+	for l in Carte.pos():
+		for m in Dati.manovre_di(l):
+			if not Carte.pos().has(m.a):
 				continue
 			var k := "%s|%s" % ([l, m.a] if l < m.a else [m.a, l])
 			if fatte.has(k):
@@ -89,8 +90,8 @@ func _disegna(c: Control) -> void:
 				spess = 10.0
 			c.draw_line(a, b, col, spess, true)
 	# carte
-	for l in Carte.POS:
-		var p: Vector2 = Carte.POS[l] * U
+	for l in Carte.pos():
+		var p: Vector2 = Carte.pos()[l] * U
 		var r := Rect2(p, Vector2(LATO, LATO))
 		c.draw_rect(r.grow(6), Color(0, 0, 0, 0.45), true)
 		var t := _tx(Carte.luogo(R, l))
@@ -103,14 +104,14 @@ func _disegna(c: Control) -> void:
 	# veicoli
 	var per_luogo := {}
 	for v in R.S.veicoli:
-		if not Carte.POS.has(v.luogo):
+		if not Carte.pos().has(v.luogo):
 			continue
 		if not per_luogo.has(v.luogo):
 			per_luogo[v.luogo] = []
 		per_luogo[v.luogo].append(v)
 	for l in per_luogo:
 		var lista: Array = per_luogo[l]
-		var p: Vector2 = Carte.POS[l] * U
+		var p: Vector2 = Carte.pos()[l] * U
 		var n := lista.size()
 		var passo: float = minf(70.0, (LATO - 40.0) / maxf(1.0, n - 1)) if n > 1 else 0.0
 		for i in n:
@@ -155,18 +156,18 @@ func _clic(p: Vector2) -> void:
 	var w := _a_mondo(p)
 	# prima i veicoli
 	for v in R.S.veicoli:
-		if not Carte.POS.has(v.luogo):
+		if not Carte.pos().has(v.luogo):
 			continue
 		var lista: Array = R.S.veicoli.filter(func(x): return x.luogo == v.luogo)
 		var i := lista.find(v)
 		var n := lista.size()
 		var passo: float = minf(70.0, (LATO - 40.0) / maxf(1.0, n - 1)) if n > 1 else 0.0
-		var pos: Vector2 = Carte.POS[v.luogo] * U + Vector2(44.0 + i * passo, LATO - 70.0)
+		var pos: Vector2 = Carte.pos()[v.luogo] * U + Vector2(44.0 + i * passo, LATO - 70.0)
 		if w.distance_to(pos) < 36.0:
 			veicolo_cliccato.emit(int(v.id))
 			return
-	for l in Carte.POS:
-		var r := Rect2(Carte.POS[l] * U, Vector2(LATO, LATO))
+	for l in Carte.pos():
+		var r := Rect2(Carte.pos()[l] * U, Vector2(LATO, LATO))
 		if r.has_point(w):
 			luogo_cliccato.emit(l)
 			return

@@ -26,8 +26,12 @@ const AVANZAMENTI := {
 		"minore": "Gli occupanti muoiono", "maggiore": "Gli occupanti muoiono"},
 	"rilevamento": {"nome": "Rilevamento", "esiti": 1, "quando": "si rileva un luogo a distanza",
 		"minore": "Il rilevamento fallisce", "maggiore": "Il rilevamento fallisce"},
+	"proton": {"nome": "Razzi Proton", "esiti": 3, "quando": "si accende un razzo Proton", "prereq": ["soyuz"], "esp": "op",
+		"minore": "Il razzo si danneggia e non dà spinta", "maggiore": "Esplosione: il veicolo è distrutto"},
+	"aerofrenata": {"nome": "Aerofrenata", "esiti": 3, "quando": "il veicolo affronta l'aerofrenata", "prereq": ["rientro"], "esp": "op",
+		"minore": "Un componente a scelta si danneggia, poi il veicolo affronta l'atmosfera", "maggiore": "Il veicolo è distrutto"},
 }
-const ORDINE_AVANZAMENTI := ["juno", "atlas", "soyuz", "saturn", "ionico", "rendezvous", "rientro", "atterraggio", "supporto", "rilevamento"]
+const ORDINE_AVANZAMENTI := ["juno", "atlas", "soyuz", "saturn", "proton", "ionico", "rendezvous", "rientro", "aerofrenata", "atterraggio", "supporto", "rilevamento"]
 const COSTO_RICERCA := 10
 
 ## mazzo degli esiti: 60 successi, 15 fallimenti minori, 15 fallimenti maggiori
@@ -50,9 +54,14 @@ const COMPONENTI := {
 	"rifornimenti5": {"nome": "Rifornimenti ×5", "tipo": "rifornimenti", "massa": 5, "costo": 5, "req": "supporto", "unita": 5},
 	"astronauta": {"nome": "Astronauta", "tipo": "astronauta", "massa": 0, "costo": 5, "req": ""},
 	"campione": {"nome": "Campione", "tipo": "campione", "massa": 1, "costo": 0, "req": ""},
+	"proton": {"nome": "Proton", "tipo": "razzo", "massa": 6, "spinta": 70, "costo": 12, "req": "proton", "esp": "op"},
+	"galileo": {"nome": "Sonda Galileo", "tipo": "sonda", "massa": 2, "costo": 5, "req": "rilevamento", "schermo": 1, "esp": "op"},
+	"esploratore": {"nome": "Carico esploratore", "tipo": "esploratore", "massa": 1, "costo": 3, "req": "rendezvous", "esp": "op"},
 }
-const NEGOZIO := ["juno", "atlas", "soyuz", "saturn", "ionico", "sonda", "vostok", "eagle", "apollo", "aldrin", "rifornimenti", "rifornimenti5", "astronauta"]
-const RAZZI := ["juno", "atlas", "soyuz", "saturn"]
+const NEGOZIO := ["juno", "atlas", "soyuz", "saturn", "proton", "ionico", "sonda", "galileo", "esploratore", "vostok", "eagle", "apollo", "aldrin", "rifornimenti", "rifornimenti5", "astronauta"]
+const RAZZI := ["juno", "atlas", "soyuz", "saturn", "proton"]
+const SONDE := ["sonda", "galileo"]
+const CAPSULE := ["vostok", "eagle", "apollo", "aldrin"]
 
 ## astronauti (le abilità sono quelle delle carte): medico, meccanico, pilota
 const ASTRONAUTI := [
@@ -64,10 +73,14 @@ const ASTRONAUTI := [
 	{"nome": "Jim Lovell", "abilita": "meccanico"}, {"nome": "Alan Shepard", "abilita": "pilota"},
 	{"nome": "Valentina Tereshkova", "abilita": "medico"}, {"nome": "Gherman Titov", "abilita": "medico"},
 	{"nome": "Joseph Walker", "abilita": "pilota"},
+	{"nome": "Sally Ride", "abilita": "scienziato", "esp": "op"}, {"nome": "Jack Schmitt", "abilita": "scienziato", "esp": "op"},
+	{"nome": "Story Musgrave", "abilita": "scienziato", "esp": "op"}, {"nome": "Jean-Loup Chretien", "abilita": "scienziato", "esp": "op"},
+	{"nome": "Ulf Merbold", "abilita": "scienziato", "esp": "op"},
 ]
 const ABILITA := {"medico": "Medico: cura tutti gli altri astronauti a bordo",
 	"meccanico": "Meccanico: supporto vitale +1, con 1 rifornimento ripara tutto",
-	"pilota": "Pilota: atterraggio +1, rendezvous +1"}
+	"pilota": "Pilota: atterraggio +1, rendezvous +1",
+	"scienziato": "Scienziato: esamina i campioni a bordo e completa le missioni con campione senza tornare sulla Terra"}
 
 # ------------------------------------------------------------------ agenzie
 const AGENZIE := [
@@ -105,6 +118,7 @@ const LUOGHI := {
 			{"a": "interno", "diff": 3, "anni": 1},
 			{"a": "sorvolo_marte", "diff": 3, "anni": 3, "rischi": ["rad"]},
 			{"a": "orbita_marte", "diff": 5, "anni": 3, "rischi": ["rad"]},
+			{"a": "esterno", "diff": 6, "anni": 1, "rischi": ["rad"], "esp": "op"},
 		]},
 	"sorvolo_lunare": {"nome": "Sorvolo lunare",
 		"manovre": [
@@ -135,12 +149,20 @@ const LUOGHI := {
 			{"a": "orbita_marte", "diff": 3, "opz": true},
 			{"a": "marte", "diff": 3, "rischi": ["atm", "att", "esp:marte"]},
 			{"a": "perso", "auto": true},
+		],
+		"manovre_op": [
+			{"a": "sorvolo_giove", "diff": 4, "anni": 3, "fionda": "giove", "rischi": ["rad"]},
+			{"a": "orbita_marte", "diff": 3, "opz": true},
+			{"a": "orbita_marte", "diff": 1, "aero": true, "rischi": ["aero"]},
+			{"a": "marte", "diff": 3, "rischi": ["atm", "att", "esp:marte"]},
+			{"a": "perso", "auto": true},
 		]},
 	"orbita_marte": {"nome": "Orbita di Marte",
 		"manovre": [
 			{"a": "interno", "diff": 4, "anni": 2, "rischi": ["rad"]},
 			{"a": "orbita_terrestre", "diff": 5, "anni": 3, "rischi": ["rad"]},
 			{"a": "phobos", "diff": 1, "opz": true, "arrivo": ["att", "esp:phobos"]},
+			{"a": "esterno", "diff": 5, "anni": 1, "rischi": ["rad"], "esp": "op"},
 			{"a": "marte", "diff": 0, "rischi": ["atm", "att", "esp:marte"]},
 		]},
 	"marte": {"nome": "Marte", "corpo": true, "esplorabile": true, "atmosfera": true,
@@ -150,6 +172,13 @@ const LUOGHI := {
 	"sorvolo_venere": {"nome": "Sorvolo di Venere",
 		"manovre": [
 			{"a": "orbita_venere", "diff": 1, "opz": true},
+			{"a": "venere", "diff": 1, "rischi": ["atm", "att?", "esp:venere"]},
+			{"a": "perso", "auto": true},
+		],
+		"manovre_op": [
+			{"a": "sorvolo_giove", "diff": 1, "anni": 1, "fionda": "giove", "rischi": ["rad"]},
+			{"a": "orbita_venere", "diff": 1, "opz": true},
+			{"a": "orbita_venere", "diff": 0, "aero": true, "rischi": ["aero"]},
 			{"a": "venere", "diff": 1, "rischi": ["atm", "att?", "esp:venere"]},
 			{"a": "perso", "auto": true},
 		]},
@@ -163,6 +192,7 @@ const LUOGHI := {
 	"cerere": {"nome": "Cerere", "corpo": true, "esplorabile": true,
 		"manovre": [
 			{"a": "interno", "diff": 5, "anni": 2, "rischi": ["rad"]},
+			{"a": "esterno", "diff": 3, "anni": 1, "rischi": ["rad"], "esp": "op"},
 		]},
 	"sorvolo_mercurio": {"nome": "Sorvolo di Mercurio",
 		"manovre": [
@@ -177,6 +207,85 @@ const LUOGHI := {
 		]},
 	"mercurio": {"nome": "Mercurio", "corpo": true, "esplorabile": true,
 		"manovre": [{"a": "orbita_mercurio", "diff": 2}]},
+
+	# ---------------------------------------------------------- Outer Planets
+	"esterno": {"nome": "Trasferimento ai pianeti esterni", "esp": "op",
+		"manovre": [
+			{"a": "sorvolo_giove", "diff": 4, "anni": 2, "fionda": "giove", "rischi": ["rad"]},
+			{"a": "sorvolo_saturno", "diff": 3, "anni": 3, "fionda": "saturno", "rischi": ["rad"]},
+			{"a": "sorvolo_urano", "diff": 4, "anni": 9, "fionda": "urano", "rischi": ["rad"]},
+			{"a": "orbita_marte", "diff": 5, "anni": 1, "rischi": ["rad"]},
+			{"a": "orbita_marte", "diff": 2, "anni": 1, "aero": true, "rischi": ["rad"], "arrivo": ["aero"]},
+			{"a": "orbita_terrestre", "diff": 9, "anni": 1, "rischi": ["rad"]},
+			{"a": "orbita_terrestre", "diff": 1, "anni": 1, "aero": true, "rischi": ["rad"], "arrivo": ["aero"]},
+			{"a": "cerere", "diff": 3, "anni": 1, "rischi": ["rad"], "arrivo": ["att", "esp:cerere"]},
+			{"a": "perso", "auto": true},
+		]},
+	"sorvolo_giove": {"nome": "Sorvolo di Giove", "esp": "op", "ril": ["io", "europa", "ganimede", "callisto"],
+		"manovre": [
+			{"a": "esterno", "diff": 4, "anni": 2, "rischi": ["rad"]},
+			{"a": "sorvolo_saturno", "diff": 0, "anni": 2, "fionda": "saturno", "rischi": ["esp:giove", "rad"]},
+			{"a": "orbita_giove", "diff": 10, "opz": true, "rischi": ["esp:giove"]},
+			{"a": "orbita_giove", "diff": 3, "aero": true, "rischi": ["aero", "esp:giove"]},
+			{"a": "perso", "auto": true, "rischi": ["esp:giove"]},
+		]},
+	"orbita_giove": {"nome": "Orbita di Giove", "esp": "op", "ril": ["ganimede"], "fine_anno": ["esp:giove"],
+		"manovre": [
+			{"a": "sorvolo_giove", "diff": 10, "opz": true, "rischi": ["esp:giove"]},
+			{"a": "callisto", "diff": 5, "opz": true, "arrivo": ["att", "esp:callisto"]},
+			{"a": "europa", "diff": 2, "opz": true, "rischi": ["esp:giove"], "arrivo": ["att", "esp:europa"]},
+			{"a": "io", "diff": 2, "opz": true, "rischi": ["esp:giove"], "arrivo": ["att", "esp:io"]},
+			{"a": "orbita_ganimede", "diff": 3, "opz": true, "rischi": ["esp:giove"]},
+		]},
+	"orbita_ganimede": {"nome": "Orbita di Ganimede", "esp": "op",
+		"manovre": [
+			{"a": "orbita_giove", "diff": 3, "opz": true},
+			{"a": "ganimede", "diff": 2, "rischi": ["att", "esp:ganimede"]},
+		]},
+	"ganimede": {"nome": "Ganimede", "corpo": true, "esplorabile": true, "esp": "op",
+		"manovre": [{"a": "orbita_ganimede", "diff": 2}]},
+	"europa": {"nome": "Europa", "corpo": true, "esplorabile": true, "esp": "op", "fine_anno": ["esp:giove"],
+		"manovre": [{"a": "orbita_giove", "diff": 2, "opz": true}]},
+	"io": {"nome": "Io", "corpo": true, "esplorabile": true, "esp": "op", "fine_anno": ["esp:giove"],
+		"manovre": [{"a": "orbita_giove", "diff": 2, "opz": true}]},
+	"callisto": {"nome": "Callisto", "corpo": true, "esplorabile": true, "esp": "op",
+		"manovre": [
+			{"a": "sorvolo_giove", "diff": 5, "rischi": ["esp:giove"]},
+			{"a": "orbita_giove", "diff": 5, "opz": true},
+		]},
+	"sorvolo_saturno": {"nome": "Sorvolo di Saturno", "esp": "op", "ril": ["encelado", "titano"],
+		"manovre": [
+			{"a": "esterno", "diff": 3, "anni": 3, "rischi": ["rad"]},
+			{"a": "sorvolo_urano", "diff": 0, "anni": 5, "fionda": "urano", "rischi": ["esp:saturno", "rad"]},
+			{"a": "orbita_saturno", "diff": 7, "opz": true, "rischi": ["esp:saturno"]},
+			{"a": "orbita_saturno", "diff": 1, "aero": true, "rischi": ["aero", "esp:saturno"]},
+			{"a": "perso", "auto": true, "rischi": ["esp:saturno"]},
+		]},
+	"orbita_saturno": {"nome": "Orbita di Saturno", "esp": "op", "fine_anno": ["esp:saturno"], "campione": "saturno",
+		"manovre": [
+			{"a": "sorvolo_saturno", "diff": 7, "opz": true, "rischi": ["esp:saturno"]},
+			{"a": "orbita_titano", "diff": 2, "opz": true},
+			{"a": "orbita_titano", "diff": 1, "aero": true, "rischi": ["aero"]},
+			{"a": "titano", "diff": 1, "rischi": ["atm", "esp:titano"]},
+			{"a": "encelado", "diff": 2, "opz": true, "arrivo": ["att", "esp:encelado"]},
+		]},
+	"orbita_titano": {"nome": "Orbita di Titano", "esp": "op",
+		"manovre": [
+			{"a": "orbita_saturno", "diff": 2, "opz": true},
+			{"a": "titano", "diff": 0, "rischi": ["att?", "esp:titano"]},
+		]},
+	"titano": {"nome": "Titano", "corpo": true, "esplorabile": true, "atmosfera": true, "esp": "op",
+		"manovre": [{"a": "orbita_titano", "diff": 2}]},
+	"encelado": {"nome": "Encelado", "corpo": true, "esplorabile": true, "esp": "op",
+		"manovre": [{"a": "orbita_saturno", "diff": 2, "opz": true}]},
+	"sorvolo_urano": {"nome": "Sorvolo di Urano", "esp": "op",
+		"manovre": [
+			{"a": "esterno", "diff": 4, "anni": 9, "rischi": ["rad"]},
+			{"a": "sorvolo_nettuno", "diff": 0, "anni": 4, "fionda": "nettuno", "rischi": ["esp:urano", "rad"]},
+			{"a": "perso", "auto": true, "rischi": ["esp:urano"]},
+		]},
+	"sorvolo_nettuno": {"nome": "Sorvolo di Nettuno", "esp": "op",
+		"manovre": [{"a": "perso", "auto": true, "rischi": ["esp:nettuno"]}]},
 	"perso": {"nome": "Perso nello spazio", "manovre": []},
 }
 
@@ -225,10 +334,57 @@ const CARTE_LUOGO := {
 		{"malattia": 1, "testo": "Un dado per astronauta: con 1 è inabile"},
 		{"testo": "Nessun effetto particolare"},
 	],
+	# ---- Outer Planets (lettere: α = a, β = b, γ = g: quali missioni esplorabili si pescano)
+	"giove": [
+		{"rad_ast": 1, "lettere": ["b"], "testo": "Un dado per astronauta: con 1 è inabile"},
+		{"rad_ast": 6, "rad_sonde": 4, "lettere": ["a"], "testo": "Un dado per astronauta: con 1-6 è inabile. Un dado per sonda/capsula: con 1-4 si danneggia"},
+		{"rad_ast": 3, "rad_sonde": 1, "lettere": ["b"], "testo": "Un dado per astronauta: con 1-3 è inabile. Un dado per sonda/capsula: con 1 si danneggia"},
+	],
+	"saturno": [
+		{"rad_ast": 2, "lettere": ["b"], "testo": "Un dado per astronauta: con 1-2 è inabile"},
+		{"lettere": ["b"], "testo": "Nessun effetto particolare"},
+		{"detriti": 2, "lettere": ["a"], "testo": "Detriti degli anelli di Saturno: con 1-2 al dado un componente a scelta si danneggia"},
+	],
+	"urano": [{"testo": "Nessun effetto particolare"}],
+	"nettuno": [{"testo": "Nessun effetto particolare"}],
+	"io": [
+		{"lettere": ["a"], "testo": "Attività vulcanica"},
+		{"minerali": 75, "lettere": ["a"], "testo": "Minerali preziosi: campione sulla Terra $75"},
+		{"testo": "Nessun effetto particolare"},
+	],
+	"europa": [
+		{"lettere": ["a"], "testo": "Oceano d'acqua liquida sotto chilometri di ghiaccio"},
+		{"lettere": ["b"], "testo": "Oceano d'acqua liquida sotto una sottile crosta di ghiaccio"},
+		{"distrutto": true, "lettere": ["g"], "testo": "Letture strane: veicolo distrutto da una forza sconosciuta"},
+		{"vita": true, "lettere": ["b"], "testo": "Vita acquatica in un vasto oceano sotto il ghiaccio sottile"},
+	],
+	"ganimede": [
+		{"lettere": ["a"], "testo": "Oceano liquido sotto chilometri di roccia e ghiaccio"},
+		{"testo": "Nessun effetto particolare"},
+		{"minerali": 50, "lettere": ["a"], "testo": "Minerali preziosi: campione sulla Terra $50"},
+	],
+	"callisto": [
+		{"testo": "Nessun effetto particolare"},
+		{"testo": "Nessun effetto particolare"},
+		{"minerali": 25, "lettere": ["a"], "testo": "Minerali preziosi: campione sulla Terra $25"},
+	],
+	"titano": [
+		{"lettere": ["a"], "testo": "Atmosfera densa di azoto e metano"},
+		{"vita": true, "lettere": ["b"], "testo": "Vita a base di metano, diversa da tutto ciò che c'è sulla Terra"},
+		{"rifornimenti": true, "lettere": ["a"], "testo": "Idrocarburi liquidi, rifornimenti disponibili"},
+	],
+	"encelado": [
+		{"geyser": true, "lettere": ["a"], "testo": "Geyser: una sonda Galileo può raccogliere un campione di Encelado dall'orbita di Saturno"},
+		{"lettere": ["a", "b"], "testo": "Oceano d'acqua liquida sotto una sottile crosta di ghiaccio"},
+		{"vita": true, "lettere": ["b"], "testo": "Vita acquatica in un vasto oceano sotto il ghiaccio sottile"},
+	],
 }
 const ESPLORABILI := ["luna", "marte", "phobos", "cerere", "venere", "mercurio", "radiazione", "suborbitale"]
+const ESPLORABILI_OP := ["giove", "saturno", "urano", "nettuno", "io", "europa", "ganimede", "callisto", "titano", "encelado"]
 const NOMI_ESPLORABILI := {"luna": "Luna", "marte": "Marte", "phobos": "Phobos", "cerere": "Cerere", "venere": "Venere",
-	"mercurio": "Mercurio", "radiazione": "Radiazione solare", "suborbitale": "Volo suborbitale"}
+	"mercurio": "Mercurio", "radiazione": "Radiazione solare", "suborbitale": "Volo suborbitale",
+	"giove": "Giove", "saturno": "Saturno", "urano": "Urano", "nettuno": "Nettuno", "io": "Io", "europa": "Europa",
+	"ganimede": "Ganimede", "callisto": "Callisto", "titano": "Titano", "encelado": "Encelado"}
 
 # ------------------------------------------------------------------ missioni
 ## livello: facile, media, difficile. tipo:
@@ -264,6 +420,46 @@ const MISSIONI := [
 	{"id": "uomo_venere", "nome": "Uomo su Venere", "punti": 32, "livello": "difficile", "tipo": "uomo", "luogo": "venere", "testo": "Un uomo su Venere e ritorno"},
 	{"id": "vita", "nome": "Vita extraterrestre", "punti": 40, "livello": "difficile", "tipo": "vita", "testo": "Campione con vita extraterrestre portato sulla Terra"},
 ]
+const MISSIONI_OP := [
+	{"id": "campione_ganimede", "nome": "Campione di Ganimede", "punti": 24, "livello": "op", "gruppo": "ganimede", "lettere": ["a"], "tipo": "campione", "luogo": "ganimede", "testo": "Campione di Ganimede sulla Terra", "esp": "op"},
+	{"id": "lander_ganimede", "nome": "Lander su Ganimede", "punti": 16, "livello": "op", "gruppo": "ganimede", "lettere": ["a"], "tipo": "luogo", "luogo": "ganimede", "testo": "Sonda o capsula funzionante su Ganimede", "esp": "op"},
+	{"id": "lander_callisto", "nome": "Lander su Callisto", "punti": 15, "livello": "op", "gruppo": "callisto", "lettere": ["a"], "tipo": "luogo", "luogo": "callisto", "testo": "Sonda o capsula funzionante su Callisto", "esp": "op"},
+	{"id": "campione_europa", "nome": "Campione di Europa", "punti": 21, "livello": "op", "gruppo": "europa", "lettere": ["b"], "tipo": "campione", "luogo": "europa", "testo": "Campione di Europa sulla Terra", "esp": "op"},
+	{"id": "esploratore_europa", "nome": "Esploratore dei ghiacci di Europa", "punti": 16, "livello": "op", "gruppo": "europa", "lettere": ["b"], "tipo": "esploratore", "luogo": "europa", "testo": "Separa e scarta un carico esploratore su Europa", "esp": "op"},
+	{"id": "galileo_europa", "nome": "Rilevamento avanzato di Europa", "punti": 8, "livello": "op", "gruppo": "europa", "lettere": ["a", "g"], "tipo": "galileo", "luogo": "europa", "testo": "Rileva Europa con una sonda Galileo", "esp": "op"},
+	{"id": "lander_europa", "nome": "Lander su Europa", "punti": 14, "livello": "op", "gruppo": "europa", "lettere": ["a", "b"], "tipo": "luogo", "luogo": "europa", "testo": "Sonda o capsula funzionante su Europa", "esp": "op"},
+	{"id": "esploratore_titano", "nome": "Esploratore delle nubi di Titano", "punti": 22, "livello": "op", "gruppo": "titano", "lettere": ["a"], "tipo": "esploratore", "luogo": "titano", "testo": "Separa e scarta un carico esploratore su Titano", "esp": "op"},
+	{"id": "lander_titano", "nome": "Lander su Titano", "punti": 17, "livello": "op", "gruppo": "titano", "lettere": ["b"], "tipo": "luogo", "luogo": "titano", "testo": "Sonda o capsula funzionante su Titano", "esp": "op"},
+	{"id": "uomo_titano", "nome": "Uomo su Titano", "punti": 42, "livello": "op", "gruppo": "titano", "lettere": ["a", "b"], "tipo": "uomo", "luogo": "titano", "testo": "Un uomo su Titano e ritorno", "esp": "op"},
+	{"id": "campione_titano", "nome": "Campione di Titano", "punti": 26, "livello": "op", "gruppo": "titano", "lettere": ["a", "b"], "tipo": "campione", "luogo": "titano", "testo": "Campione di Titano sulla Terra", "esp": "op"},
+	{"id": "galileo_titano", "nome": "Rilevamento avanzato di Titano", "punti": 10, "livello": "op", "gruppo": "titano", "lettere": ["a", "b"], "tipo": "galileo", "luogo": "titano", "testo": "Rileva Titano con una sonda Galileo", "esp": "op"},
+	{"id": "uomo_sorvolo_giove", "nome": "Sorvolo umano di Giove", "punti": 25, "livello": "op", "gruppo": "giove", "lettere": ["b"], "tipo": "uomo", "luogo": "sorvolo_giove", "testo": "Un uomo al sorvolo di Giove e ritorno", "esp": "op"},
+	{"id": "stazione_giove", "nome": "Stazione gioviana", "punti": 25, "livello": "op", "gruppo": "giove", "lettere": ["b"], "tipo": "stazione", "luoghi": ["orbita_giove", "orbita_ganimede", "io", "europa", "ganimede", "callisto"], "testo": "Un uomo su Giove, in orbita o su una sua luna a inizio anno", "esp": "op"},
+	{"id": "orbiter_giove", "nome": "Sonda in orbita di Giove", "punti": 9, "livello": "op", "gruppo": "giove", "lettere": ["a", "b"], "tipo": "luogo", "luogo": "orbita_giove", "testo": "Sonda o capsula funzionante in orbita di Giove", "esp": "op"},
+	{"id": "esploratore_encelado", "nome": "Esploratore dei ghiacci di Encelado", "punti": 16, "livello": "op", "gruppo": "encelado", "lettere": ["b"], "tipo": "esploratore", "luogo": "encelado", "testo": "Separa e scarta un carico esploratore su Encelado", "esp": "op"},
+	{"id": "lander_encelado", "nome": "Lander su Encelado", "punti": 12, "livello": "op", "gruppo": "encelado", "lettere": ["b"], "tipo": "luogo", "luogo": "encelado", "testo": "Sonda o capsula funzionante su Encelado", "esp": "op"},
+	{"id": "campione_encelado", "nome": "Campione di Encelado", "punti": 20, "livello": "op", "gruppo": "encelado", "lettere": ["a", "b"], "tipo": "campione", "luogo": "encelado", "testo": "Campione di Encelado sulla Terra", "esp": "op"},
+	{"id": "galileo_encelado", "nome": "Rilevamento avanzato di Encelado", "punti": 8, "livello": "op", "gruppo": "encelado", "lettere": ["a", "b"], "tipo": "galileo", "luogo": "encelado", "testo": "Rileva Encelado con una sonda Galileo", "esp": "op"},
+	{"id": "lander_io", "nome": "Lander su Io", "punti": 12, "livello": "op", "gruppo": "io", "lettere": ["a"], "tipo": "luogo", "luogo": "io", "testo": "Sonda o capsula funzionante su Io", "esp": "op"},
+	{"id": "campione_io", "nome": "Campione di Io", "punti": 20, "livello": "op", "gruppo": "io", "lettere": ["a"], "tipo": "campione", "luogo": "io", "testo": "Campione di Io sulla Terra", "esp": "op"},
+	{"id": "galileo_io", "nome": "Rilevamento avanzato di Io", "punti": 7, "livello": "op", "gruppo": "io", "lettere": ["a"], "tipo": "galileo", "luogo": "io", "testo": "Rileva Io con una sonda Galileo", "esp": "op"},
+	{"id": "orbiter_saturno", "nome": "Sonda in orbita di Saturno", "punti": 13, "livello": "op", "gruppo": "saturno", "lettere": ["a"], "tipo": "luogo", "luogo": "orbita_saturno", "testo": "Sonda o capsula funzionante in orbita di Saturno", "esp": "op"},
+	{"id": "campione_saturno", "nome": "Campione degli anelli di Saturno", "punti": 25, "livello": "op", "gruppo": "saturno", "lettere": ["a"], "tipo": "campione", "luogo": "saturno", "testo": "Campione degli anelli di Saturno sulla Terra", "esp": "op"},
+	{"id": "uomo_sorvolo_saturno", "nome": "Sorvolo umano di Saturno", "punti": 35, "livello": "op", "gruppo": "saturno", "lettere": ["b"], "tipo": "uomo", "luogo": "sorvolo_saturno", "testo": "Un uomo al sorvolo di Saturno e ritorno", "esp": "op"},
+	{"id": "stazione_saturno", "nome": "Stazione saturniana", "punti": 30, "livello": "op", "gruppo": "saturno", "lettere": ["b"], "tipo": "stazione", "luoghi": ["orbita_saturno", "orbita_titano", "titano", "encelado"], "testo": "Un uomo in orbita di Saturno o su una sua luna a inizio anno", "esp": "op"},
+	{"id": "rivela_urano", "nome": "Esplorazione di Urano", "punti": 9, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "urano", "testo": "Rivela il luogo Urano", "esp": "op"},
+	{"id": "rivela_io", "nome": "Esplorazione di Io", "punti": 4, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "io", "testo": "Rivela il luogo Io", "esp": "op"},
+	{"id": "grand_tour", "nome": "Grand Tour", "punti": 10, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luoghi": ["giove", "saturno", "urano", "nettuno"], "testo": "Rivela Giove, Saturno, Urano e Nettuno", "esp": "op"},
+	{"id": "rivela_titano", "nome": "Esplorazione di Titano", "punti": 6, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "titano", "testo": "Rivela il luogo Titano", "esp": "op"},
+	{"id": "rivela_nettuno", "nome": "Esplorazione di Nettuno", "punti": 10, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "nettuno", "testo": "Rivela il luogo Nettuno", "esp": "op"},
+	{"id": "rivela_saturno", "nome": "Esplorazione di Saturno", "punti": 6, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "saturno", "testo": "Rivela il luogo Saturno", "esp": "op"},
+	{"id": "rivela_callisto", "nome": "Esplorazione di Callisto", "punti": 3, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "callisto", "testo": "Rivela il luogo Callisto", "esp": "op"},
+	{"id": "rivela_encelado", "nome": "Esplorazione di Encelado", "punti": 3, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "encelado", "testo": "Rivela il luogo Encelado", "esp": "op"},
+	{"id": "rivela_europa", "nome": "Esplorazione di Europa", "punti": 4, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "europa", "testo": "Rivela il luogo Europa", "esp": "op"},
+	{"id": "rivela_ganimede", "nome": "Esplorazione di Ganimede", "punti": 3, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "ganimede", "testo": "Rivela il luogo Ganimede", "esp": "op"},
+	{"id": "rivela_giove", "nome": "Esplorazione di Giove", "punti": 5, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luogo": "giove", "testo": "Rivela il luogo Giove", "esp": "op"},
+	{"id": "sistema_giove", "nome": "Esplorazione del sistema di Giove", "punti": 5, "livello": "op", "gruppo": "nonesp", "lettere": [], "tipo": "rivela", "luoghi": ["giove", "io", "europa", "ganimede", "callisto"], "testo": "Rivela Giove e tutte le sue lune", "esp": "op"},
+]
 ## partite: quante missioni per livello
 const DIFFICOLTA := {
 	"facile": {"nome": "Facile", "facile": 5, "media": 0, "difficile": 0},
@@ -271,23 +467,91 @@ const DIFFICOLTA := {
 	"difficile": {"nome": "Difficile", "facile": 3, "media": 3, "difficile": 2},
 	"molto_difficile": {"nome": "Molto difficile", "facile": 1, "media": 4, "difficile": 4},
 }
+## con Outer Planets: missioni base (facile/media/difficile) + non esplorabili, tetto ai punti delle missioni Outer Planets
+const DIFFICOLTA_OP := {
+	"facile": {"facile": 5, "media": 0, "difficile": 0, "nonesp": 3, "tetto": 6},
+	"normale": {"facile": 3, "media": 1, "difficile": 0, "nonesp": 4, "tetto": 13},
+	"difficile": {"facile": 3, "media": 2, "difficile": 1, "nonesp": 5, "tetto": 24},
+	"molto_difficile": {"facile": 1, "media": 2, "difficile": 1, "nonesp": 6, "tetto": 999},
+}
+## anni in cui sono disponibili le manovre a fionda (calendario di Outer Planets)
+const FIONDE := {
+	"giove": [1956, 1958, 1960, 1962, 1964, 1966, 1968, 1970, 1972, 1974, 1976, 1978, 1980, 1982, 1984, 1986],
+	"saturno": [1957, 1960, 1963, 1966, 1969, 1972, 1975, 1978, 1981, 1984],
+	"urano": [1957, 1962, 1967, 1972, 1977, 1982],
+	"nettuno": [1958, 1964, 1970, 1976, 1982],
+}
+const NOMI_FIONDE := {"giove": "Giove", "saturno": "Saturno", "urano": "Urano", "nettuno": "Nettuno"}
 const ANNO_INIZIO := 1956
 const ANNO_FINE := 1976
+const ANNO_FINE_LUNGO := 1986
+const ANNO_RAPIDO := 1966
 const FONDI_ANNUI := 25
 const PREMIO_ALTRI := 10
 const PENALITA_ASTRONAUTA := 2
+
+## espansioni in gioco nella partita corrente ("op" = Outer Planets, "st" = Stations)
+static var attive: Array = []
+
+static func attiva(e: String) -> bool:
+	return e == "" or attive.has(e)
+
+static func ok(d: Dictionary) -> bool:
+	return attiva(d.get("esp", ""))
 
 static func missione(id: String) -> Dictionary:
 	for m in MISSIONI:
 		if m.id == id:
 			return m
+	for m in MISSIONI_OP:
+		if m.id == id:
+			return m
 	return {}
+
+static func e_esplorabile(l: String) -> bool:
+	return l in ESPLORABILI or l in ESPLORABILI_OP
+
+static func esplorabili() -> Array:
+	var r: Array = ESPLORABILI.duplicate()
+	if attiva("op"):
+		r.append_array(ESPLORABILI_OP)
+	return r
+
+static func negozio() -> Array:
+	return NEGOZIO.filter(func(t): return ok(COMPONENTI[t]))
+
+static func razzi() -> Array:
+	return RAZZI.filter(func(t): return ok(COMPONENTI[t]))
+
+static func ordine_av() -> Array:
+	return ORDINE_AVANZAMENTI.filter(func(a): return ok(AVANZAMENTI[a]))
+
+static func luoghi_attivi() -> Array:
+	var r := []
+	for l in LUOGHI:
+		if ok(LUOGHI[l]):
+			r.append(l)
+	return r
+
+## manovre di un luogo con le espansioni in gioco
+static func manovre_di(l: String) -> Array:
+	var info: Dictionary = LUOGHI.get(l, {})
+	if attiva("op") and info.has("manovre_op"):
+		return info.manovre_op
+	return info.get("manovre", []).filter(func(m): return ok(m))
+
+## chiave univoca di una manovra (due manovre possono portare allo stesso luogo, per esempio con l'aerofrenata)
+static func chiave(m: Dictionary) -> String:
+	return m.a + ("+aero" if m.get("aero", false) else "")
+
+static func dest_di(k: String) -> String:
+	return k.get_slice("+", 0)
 
 static func nome_luogo(id: String) -> String:
 	return LUOGHI.get(id, {}).get("nome", id)
 
-static func manovra(da: String, a: String) -> Dictionary:
-	for m in LUOGHI.get(da, {}).get("manovre", []):
-		if m.a == a:
+static func manovra(da: String, k: String) -> Dictionary:
+	for m in manovre_di(da):
+		if chiave(m) == k:
 			return m
 	return {}

@@ -58,6 +58,8 @@ var tut_passo := 0
 # sala e online
 var posti_cfg: Array = []
 var difficolta := "normale"
+var espansioni: Array = []
+var rapido := false
 var ospite := false
 var ospite_slot := -1
 var ospite_stato := ""
@@ -253,6 +255,9 @@ func _evento_regole(e: Dictionary) -> void:
 			_banner("%s rivela %s: %s" % [R.S.giocatori[int(e.g)].nome, Dati.NOMI_ESPLORABILI[e.luogo], R.carta_luogo(e.luogo).testo], 5.0)
 		"morto":
 			_banner("%s è morto. Sarà ricordato come un eroe." % e.chi, 4.0)
+		"nuova_missione":
+			var mm := Dati.missione(e.m)
+			_banner("Nuova missione in gioco: «%s» (%d punti)" % [mm.nome, int(mm.punti)], 5.0)
 		"fine":
 			overlay = "fine"
 		"manovra":
@@ -310,7 +315,9 @@ func comando(a: Dictionary, chi: int) -> void:
 		"rileva":
 			esito = await R.rileva(chi, int(a.v), a.l)
 		"campiona":
-			esito = R.campiona(chi, int(a.v))
+			esito = R.campiona(chi, int(a.v), str(a.get("q", "")))
+		"esploratore":
+			esito = R.scarta_esploratore(chi, int(a.v))
 		"rifornisci":
 			esito = R.rifornisci(chi, int(a.v), int(a.n))
 		"ripara":
@@ -513,6 +520,7 @@ func _ricevi_gioco(d: String) -> void:
 		if not p.has("visti"):
 			p.visti = {}
 	R.S = s
+	Dati.attive = s.get("espansioni", []).duplicate()
 	inviato = false
 	var rich: Dictionary = j.get("rich", {})
 	richiesta = {}
@@ -556,7 +564,7 @@ func _nuova_partita() -> void:
 			nome = NOMI_IA[i % 5] if p["tipo"] == "ia" else "Giocatore %d" % (i + 1)
 		gioc.append({"nome": nome, "tipo": p["tipo"], "agenzia": p.get("agenzia", ""), "slot": i})
 	_nuovo_motore()
-	R.nuova_partita(gioc, difficolta, seme)
+	R.nuova_partita(gioc, difficolta, seme, {"espansioni": espansioni.duplicate(), "rapido": rapido})
 	_crea_ia()
 	tutorial = false
 	_inizia_partita()
@@ -589,12 +597,14 @@ func _inquadra() -> void:
 
 # ============================================================================ clic sul tavolo
 func _clic_luogo(l: String) -> void:
-	if overlay == "manovra" and od.has("dest_ok") and od.dest_ok.has(l):
-		od.dest = l
-		od.anni = int(od.dest_ok[l].anni)
-		od.razzi = []
-		sporco = true
-		return
+	if overlay == "manovra" and od.has("dest_ok"):
+		for k in od.dest_ok:
+			if Dati.dest_di(k) == l and od.dest_ok[k].ok:
+				od.dest = k
+				od.anni = int(od.dest_ok[k].anni)
+				od.razzi = []
+				sporco = true
+				return
 	sel_luogo = l
 	mappa.sel_luogo = l
 	overlay = "luogo"
@@ -837,6 +847,15 @@ func _schermo_nuova(w: float, h: float) -> void:
 		if posti_cfg.size() > 1:
 			posti_cfg.pop_back()
 		sporco = true, BTN, 17, posti_cfg.size() > 1)
+	# espansioni
+	var op := espansioni.has("op")
+	_btn(p, 470, by, 300, 44, "Outer Planets: %s" % ("SÌ" if op else "no"), func():
+		if espansioni.has("op"):
+			espansioni.erase("op")
+		else:
+			espansioni.append("op")
+		sporco = true, BTN_OK if op else BTN, 17, true, ORO if op else GRIGIO)
+	_btn(p, 780, by, pw - 60 - 750, 44, ("Partenza rapida 1966: %s" % ("SÌ" if rapido else "no")) if op else "Solo con Outer Planets", func(): rapido = not rapido; sporco = true, BTN_OK if (op and rapido) else BTN, 16, op, ORO if (op and rapido) else GRIGIO)
 	var dy := by + 62
 	_lab(p, 30, dy + 8, 200, "Missioni in gioco:", 18, CREMA, font_m)
 	var dx := 220.0
@@ -844,9 +863,15 @@ func _schermo_nuova(w: float, h: float) -> void:
 		var dd: String = d
 		var info: Dictionary = Dati.DIFFICOLTA[d]
 		var testo := "%s (%d+%d+%d)" % [info.nome, info.facile, info.media, info.difficile]
+		if op:
+			var io: Dictionary = Dati.DIFFICOLTA_OP[d]
+			testo = "%s (%d+%d+%d+%d)" % [info.nome, io.facile, io.media, io.difficile, io.nonesp]
 		_btn(p, dx, dy, 230, 44, testo, func(): difficolta = dd; sporco = true, BTN_OK if difficolta == d else BTN, 16, true, ORO if difficolta == d else GRIGIO)
 		dx += 238
-	_lab(p, 30, dy + 56, pw - 60, "Fra parentesi quante missioni facili, medie e difficili si pescano. Per il solitario il regolamento consiglia «Difficile» o «Molto difficile».", 16, GRIGIO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var spieg := "Fra parentesi quante missioni facili, medie e difficili si pescano. Per il solitario il regolamento consiglia «Difficile» o «Molto difficile»."
+	if op:
+		spieg = "Con Outer Planets si gioca fino al 1986: fra parentesi missioni facili, medie, difficili e non esplorabili dei pianeti esterni; le missioni esplorabili entrano in gioco quando si rivelano i loro luoghi. Partenza rapida: si comincia nel 1966 con due avanzamenti gratis e senza esiti."
+	_lab(p, 30, dy + 56, pw - 60, spieg, 16, GRIGIO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var online := false
 	for cfg in posti_cfg:
 		if cfg["tipo"] in ["telefono", "casa"]:
@@ -1004,16 +1029,31 @@ func _partita_verticale(w: float, h: float) -> void:
 func _barra_alta(w: float, alto: float) -> void:
 	var b := _pan(radice, 0, 0, w, alto, Color(0.07, 0.06, 0.05, 0.97), ORO.darkened(0.4), 0, 0)
 	_lab(b, 16, 8, 250, "LEAVING EARTH", 34, CREMA, font_t)
-	# calendario: 1956-1976
+	# calendario (1956-1976, con le espansioni fino al 1986); con Outer Planets i pallini delle fionde
 	var cx := 270.0
-	var cw: float = clampf((w - 270 - 380 - 330) / 21.0, 18.0, 44.0)
-	for k in 21:
-		var anno := Dati.ANNO_INIZIO + k
+	var a0 := Dati.ANNO_RAPIDO if R.S.get("rapido", false) else Dati.ANNO_INIZIO
+	var na := int(R.S.get("anno_fine", Dati.ANNO_FINE)) - a0 + 1
+	var cw: float = clampf((w - 270 - 380 - 330) / float(na), 18.0, 44.0)
+	var col_f := {"giove": Color(0.85, 0.45, 0.2), "saturno": Color(0.92, 0.8, 0.3), "urano": Color(0.45, 0.8, 0.5), "nettuno": Color(0.4, 0.6, 0.95)}
+	for k in na:
+		var anno := a0 + k
 		var cur := R != null and int(R.S.anno) == anno
 		var pas := R != null and int(R.S.anno) > anno
 		var c := _pan(b, cx + k * cw, 12, cw - 3, 42, ORO if cur else (Color(0.25, 0.22, 0.18) if pas else Color(0.14, 0.12, 0.1)), ORO.darkened(0.3), 1, 4)
-		_lab(c, 0, 9, cw - 3, str(anno % 100).pad_zeros(2), 18 if cw > 30 else 14, Color(0.1, 0.08, 0.05) if cur else (GRIGIO if pas else CREMA), font_t, HORIZONTAL_ALIGNMENT_CENTER)
-	var bx := cx + 21 * cw + 14
+		_lab(c, 0, 6, cw - 3, str(anno % 100).pad_zeros(2), 18 if cw > 30 else 14, Color(0.1, 0.08, 0.05) if cur else (GRIGIO if pas else CREMA), font_t, HORIZONTAL_ALIGNMENT_CENTER)
+		if Dati.attiva("op"):
+			var fx := 3.0
+			var pw2: float = (cw - 9) / 4.0
+			for f in ["giove", "saturno", "urano", "nettuno"]:
+				if Dati.FIONDE[f].has(anno):
+					var pt := ColorRect.new()
+					pt.color = col_f[f]
+					pt.position = Vector2(fx, 34)
+					pt.size = Vector2(maxf(2.0, pw2 - 1), 5)
+					pt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					c.add_child(pt)
+				fx += pw2
+	var bx := cx + na * cw + 14
 	var chi := R.g_corrente()
 	var p: Dictionary = R.S.giocatori[chi]
 	var tt := "Tocca a %s · %s" % [Carte.nome_agenzia(p.agenzia), p.nome] if not R.S.finita else "Partita finita"
@@ -1087,17 +1127,22 @@ func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 	_lab(testa, w - 160, 2, 136, "$%d" % int(g.soldi), 40, ORO, font_t, HORIZONTAL_ALIGNMENT_RIGHT)
 	# avanzamenti: la carta è il comando (clic = ricerca, $10)
 	var yy := 80.0
-	_lab(p, 14, yy, w - 28, "AVANZAMENTI  (clic per ricercare: $10)", 16, ORO, font_m)
+	var gratis := int(g.get("gratis", 0))
+	_lab(p, 14, yy, w - 28, ("AVANZAMENTI  (partenza rapida: %d gratis, senza esiti)" % gratis) if gratis > 0 else "AVANZAMENTI  (clic per ricercare: $10)", 16, ORO, font_m)
 	yy += 26
 	var cw := (w - 16 - 2 * 6) / 3.0
-	var chh := cw * 465.0 / 720.0
-	for k in Dati.ORDINE_AVANZAMENTI.size():
-		var av: String = Dati.ORDINE_AVANZAMENTI[k]
-		var cx := 8 + (k % 3) * (cw + 6)
+	var lista_av: Array = Dati.ordine_av()
+	var righe_av: int = int(ceil(lista_av.size() / 3.0))
+	var chh := minf(cw * 465.0 / 720.0, (h * 0.42 - 26) / righe_av - 6)
+	var cww := chh * 720.0 / 465.0
+	for k in lista_av.size():
+		var av: String = lista_av[k]
+		var cx := 8 + (k % 3) * (cw + 6) + (cw - cww) / 2.0
 		var cy := yy + (k / 3) * (chh + 6)
 		var ha: bool = g.av.has(av)
-		var puo := mio and not ha and int(g.soldi) >= Dati.COSTO_RICERCA
-		var b := _carta(p, cx, cy, cw, chh, Carte.avanzamento(av), func():
+		var motivo := R.motivo_ricerca(vista_g, av)
+		var puo := mio and motivo == ""
+		var b := _carta(p, cx, cy, cww, chh, Carte.avanzamento(av), func():
 			if puo:
 				comando({"t": "ricerca", "av": av}, vista_g)
 			else:
@@ -1109,12 +1154,15 @@ func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 				testo = "collaudato"
 			elif g.scoperto.get(av, false):
 				testo = "scoperto: " + {"S": "successo", "m": "minore", "M": "maggiore"}[g.av[av][0]]
-			var bd := _pan(b, 4, chh - 30, cw - 8, 26, Color(0, 0, 0, 0.78), VERDE if n == 0 else ORO, 1, 5)
-			_lab(bd, 0, 2, cw - 8, testo, 15, VERDE if n == 0 else CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
+			var bd := _pan(b, 4, chh - 30, cww - 8, 26, Color(0, 0, 0, 0.78), VERDE if n == 0 else ORO, 1, 5)
+			_lab(bd, 0, 2, cww - 8, testo, 15, VERDE if n == 0 else CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
 		elif puo:
-			var bd := _pan(b, 4, chh - 30, cw - 8, 26, Color(0.3, 0.18, 0.05, 0.85), ORO, 1, 5)
-			_lab(bd, 0, 2, cw - 8, "ricerca $10", 15, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
-	yy += 4 * (chh + 6) + 4
+			var bd := _pan(b, 4, chh - 30, cww - 8, 26, Color(0.3, 0.18, 0.05, 0.85), ORO, 1, 5)
+			_lab(bd, 0, 2, cww - 8, "prendi gratis" if gratis > 0 else "ricerca $%d" % R.costo_ricerca(av), 15, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
+		elif not ha and motivo.begins_with("serve prima"):
+			var bd := _pan(b, 4, chh - 30, cww - 8, 26, Color(0, 0, 0, 0.7), GRIGIO, 1, 5)
+			_lab(bd, 0, 3, cww - 8, motivo, 13, GRIGIO, null, HORIZONTAL_ALIGNMENT_CENTER)
+	yy += righe_av * (chh + 6) + 4
 	# magazzino
 	_lab(p, 14, yy, w - 160, "MAGAZZINO SULLA TERRA", 16, ORO, font_m)
 	_btn(p, w - 150, yy - 6, 140, 34, "Negozio", func(): overlay = "negozio"; od = {}; sporco = true, BTN_OK, 16, mio)
@@ -1263,9 +1311,13 @@ func _pannello_veicolo(p: Control, v: Dictionary, w: float, h: float) -> void:
 			azioni.append(["Scarica", func(): modo = "scarica"; scelti = {}; sporco = true, mio])
 			azioni.append(["Smonta", func(): comando({"t": "smonta", "v": int(v.id)}, g), mio])
 		else:
-			var rl := R.rilevabili(v)
-			azioni.append(["Rileva", func(): overlay = "rileva"; od = {"v": int(v.id)}; sporco = true, mio and int(v.tempo) == 0 and R.ha_av(g, "rilevamento") and R.ha_lavoratore(v) and not rl.is_empty()])
-			azioni.append(["Campione", func(): comando({"t": "campiona", "v": int(v.id)}, g), mio and R.puo_campionare(v)])
+			azioni.append(["Rileva", func(): overlay = "rileva"; od = {"v": int(v.id)}; sporco = true, mio and R.puo_rilevare(g, v)])
+			var cp := R.campioni_possibili(v)
+			for q in cp:
+				var qq: String = q
+				azioni.append(["Campione" if cp.size() == 1 else "Campione: " + Dati.NOMI_ESPLORABILI.get(qq, qq), func(): comando({"t": "campiona", "v": int(v.id), "q": qq}, g), mio])
+			if R.puo_scartare_esploratore(v):
+				azioni.append(["Lancia l'esploratore", func(): comando({"t": "esploratore", "v": int(v.id)}, g), mio])
 			if R.puo_rifornirsi(v):
 				azioni.append(["Rifornimenti", func(): comando({"t": "rifornisci", "v": int(v.id), "n": 1}, g), mio])
 			azioni.append(["Aggancia", func(): modo = "aggancia"; sporco = true, mio and R.puo_rendezvous(g, v) == "" and int(v.tempo) == 0 and _altri_qui(v)])
@@ -1456,38 +1508,38 @@ func _ov_negozio(w: float, h: float) -> void:
 	var pl: Dictionary = R.S.giocatori[g]
 	var p := _finestra(w, h, 1500, 900, "NEGOZIO  ·  hai $%d" % int(pl.soldi))
 	_lab(p, 24, 58, 1400, "Tocca una carta per comprarla: va nel magazzino sulla Terra. Le carte spente richiedono un avanzamento che non hai.", 17, GRIGIO)
-	var cols := 7
 	var pw: float = minf(1500, w - 20)
 	var ph: float = minf(900, h - 20)
-	var cw: float = minf((pw - 48 - (cols - 1) * 10) / cols, (ph - 170) / 2.0 / 1.6 - 34)
+	var voci: Array = Dati.negozio().filter(func(t): return t != "astronauta")
+	# gli astronauti sono carte come le altre: si sceglie la specialità
+	var abilita := ["pilota", "medico", "meccanico"]
+	if Dati.attiva("op"):
+		abilita.append("scienziato")
+	var tutte: Array = voci + abilita.map(func(a): return "ab:" + a)
+	var cols := 7 if tutte.size() <= 14 else 8
+	var righe: int = int(ceil(tutte.size() / float(cols)))
+	var cw: float = minf((pw - 48 - (cols - 1) * 10) / cols, ((ph - 120) / righe - 30) / 1.6)
 	var ch := cw * 1.6
 	var y0 := 96.0
-	var voci: Array = Dati.NEGOZIO.filter(func(t): return t != "astronauta")
-	for k in voci.size():
-		var t: String = voci[k]
+	var gx: float = (pw - (cols * cw + (cols - 1) * 10)) / 2.0
+	for k in tutte.size():
+		var t: String = tutte[k]
+		var x := gx + (k % cols) * (cw + 10)
+		var y := y0 + (k / cols) * (ch + 30)
+		if t.begins_with("ab:"):
+			var abb := t.substr(3)
+			var m_ast := R.puo_comprare(g, "astronauta")
+			_carta(p, x, y, cw, ch, Carte.astronauta_abilita(abb), func(): comando({"t": "compra", "c": "astronauta", "ab": abb}, g), false, m_ast != "" and m_ast != "soldi insufficienti")
+			_lab(p, x, y + ch + 2, cw, "%s · $5" % abb.capitalize(), 15, CREMA if m_ast == "" else GRIGIO, font_m, HORIZONTAL_ALIGNMENT_CENTER)
+			continue
 		var info: Dictionary = Dati.COMPONENTI[t]
 		var motivo := R.puo_comprare(g, t)
-		var x := 24 + (k % cols) * (cw + 10)
-		var y := y0 + (k / cols) * (ch + 44)
 		_carta(p, x, y, cw, ch, Carte.tipo(t), func(): comando({"t": "compra", "c": t}, g), false, motivo != "" and motivo != "soldi insufficienti")
 		var quanti := 0
 		for c in pl.magazzino:
 			if c.t == t:
 				quanti += 1
 		_lab(p, x, y + ch + 2, cw, "$%d%s" % [int(info.costo), ("  ·  hai %d" % quanti) if quanti > 0 else ""] if motivo == "" or motivo == "soldi insufficienti" else motivo, 15, CREMA if motivo == "" else GRIGIO, font_m, HORIZONTAL_ALIGNMENT_CENTER)
-	# astronauti: si sceglie l'abilità
-	var ax := 24 + (voci.size() % cols) * (cw + 10)
-	var ay := y0 + (voci.size() / cols) * (ch + 44)
-	var spazio := pw - ax - 24
-	_lab(p, ax, ay - 2, spazio, "ASTRONAUTI ($5): scegli la specialità", 17, ORO, font_m)
-	var aw: float = minf(cw, (spazio - 20) / 3.0)
-	var k2 := 0
-	for ab in ["pilota", "medico", "meccanico"]:
-		var abb: String = ab
-		var x: float = ax + k2 * (aw + 10)
-		_carta(p, x, ay + 24, aw, aw * 1.6, Carte.astronauta_abilita(ab), func(): comando({"t": "compra", "c": "astronauta", "ab": abb}, g), false, R.puo_comprare(g, "astronauta") != "")
-		_lab(p, x, ay + 24 + aw * 1.6 + 2, aw, ab.capitalize(), 15, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
-		k2 += 1
 
 func _ov_assembla(w: float, h: float, carica: bool) -> void:
 	var g := vista_g
@@ -1538,12 +1590,13 @@ func _ov_assembla(w: float, h: float, carica: bool) -> void:
 func _apri_manovra(v: Dictionary) -> void:
 	overlay = "manovra"
 	var dest_ok := {}
-	for m in Dati.LUOGHI.get(v.luogo, {}).get("manovre", []):
-		dest_ok[m.a] = {"anni": int(m.get("anni", 0))}
+	for m in Dati.manovre_di(v.luogo):
+		dest_ok[Dati.chiave(m)] = {"anni": int(m.get("anni", 0)), "ok": R.motivo_manovra(m) == ""}
 	od = {"v": int(v.id), "dest": "", "anni": 0, "razzi": [], "dest_ok": dest_ok}
 	var ev := {}
-	for l in dest_ok:
-		ev[l] = AZZURRO
+	for k in dest_ok:
+		if dest_ok[k].ok:
+			ev[Dati.dest_di(k)] = AZZURRO
 	sel_luogo = v.luogo
 	mappa.sel_luogo = v.luogo
 	mappa.evidenziati = ev
@@ -1556,7 +1609,7 @@ func _chiudi_manovra() -> void:
 
 func _testo_rischi(m: Dictionary) -> String:
 	var l := []
-	var nomi := {"rad": "radiazione solare", "atm": "ingresso in atmosfera", "att": "atterraggio", "att?": "atterraggio facoltativo"}
+	var nomi := {"rad": "radiazione solare", "atm": "ingresso in atmosfera", "att": "atterraggio", "att?": "atterraggio facoltativo", "aero": "aerofrenata"}
 	for r in m.get("rischi", []):
 		l.append(nomi.get(r, "esplorazione: " + Dati.NOMI_ESPLORABILI.get(r.substr(4), r)))
 	for r in m.get("arrivo", []):
@@ -1569,24 +1622,35 @@ func _ov_manovra(w: float, h: float) -> void:
 		_chiudi_manovra()
 		return
 	var g := int(v.g)
+	var manovre: Array = Dati.manovre_di(v.luogo)
+	# al massimo 5 destinazioni per riga, così le scritte restano leggibili
+	var per_riga: int = mini(5, maxi(1, manovre.size()))
+	var righe: int = int(ceil(manovre.size() / float(per_riga)))
 	var pw: float = minf(1180, w - 20)
-	var ph: float = minf(470, h - 20)
+	var ph: float = minf(470 + (righe - 1) * 72, h - 20)
 	# finestra in basso, così il tavolo resta visibile per scegliere la destinazione
 	var p := _pan(radice, (w - pw) / 2, h - ph - 10, pw, ph, PANNELLO, ORO, 2, 14)
 	_lab(p, 24, 10, pw - 200, "MANOVRA da %s" % Dati.nome_luogo(v.luogo), 26, CREMA, font_t)
 	_btn(p, pw - 140, 12, 120, 42, "Annulla", _chiudi_manovra, BTN, 18)
 	# destinazioni
 	var y := 62.0
-	var manovre: Array = Dati.LUOGHI[v.luogo].manovre
-	var bw: float = (pw - 48 - (manovre.size() - 1) * 8) / maxf(1, manovre.size())
+	var bw: float = (pw - 48 - (per_riga - 1) * 8) / float(per_riga)
 	for k in manovre.size():
 		var m: Dictionary = manovre[k]
 		var l: String = m.a
-		var t := "%s\n%s" % [Dati.nome_luogo(l), ("automatica" if m.get("auto", false) else "difficoltà %d%s" % [int(m.get("diff", 0)), (", " + _anni(int(m.anni))) if int(m.get("anni", 0)) > 0 else ""])]
-		var b := _btn(p, 24 + k * (bw + 8), y, bw, 64, "", func(): od.dest = l; od.anni = int(m.get("anni", 0)); od.razzi = []; sporco = true, BTN_OK if od.dest == l else BTN, 16)
-		_lab(b, 6, 6, bw - 12, Dati.nome_luogo(l), 17, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
-		_lab(b, 6, 34, bw - 12, "automatica" if m.get("auto", false) else "diff. %d%s" % [int(m.get("diff", 0)), (" · " + _anni(int(m.anni))) if int(m.get("anni", 0)) > 0 else ""], 15, GRIGIO, null, HORIZONTAL_ALIGNMENT_CENTER)
-	y += 76
+		var kk := Dati.chiave(m)
+		var motivo := R.motivo_manovra(m)
+		var sotto := "automatica" if m.get("auto", false) else "diff. %d%s" % [int(m.get("diff", 0)), (" · " + _anni(int(m.anni))) if int(m.get("anni", 0)) > 0 else ""]
+		if m.get("aero", false):
+			sotto += " · aerofrenata"
+		if m.has("fionda"):
+			sotto += " · fionda" if motivo == "" else " · fionda: non nel %d" % int(R.S.anno)
+		var bx := 24 + (k % per_riga) * (bw + 8)
+		var byy := y + (k / per_riga) * 72
+		var b := _btn(p, bx, byy, bw, 64, "", func(): od.dest = kk; od.anni = int(m.get("anni", 0)); od.razzi = []; sporco = true, BTN_OK if od.dest == kk else BTN, 16, motivo == "")
+		_lab(b, 6, 6, bw - 12, Dati.nome_luogo(l), 17, CREMA if motivo == "" else GRIGIO, font_m, HORIZONTAL_ALIGNMENT_CENTER)
+		_lab(b, 6, 34, bw - 12, sotto, 14, GRIGIO, null, HORIZONTAL_ALIGNMENT_CENTER)
+	y += righe * 72 + 4
 	if od.dest == "":
 		_lab(p, 24, y, pw - 48, "Scegli la destinazione (anche toccando la carta sul tavolo).", 19, GRIGIO)
 		return
@@ -1681,14 +1745,21 @@ func _suggerisci(v: Dictionary, serve: int, anni: int) -> Array:
 
 func _ov_rileva(w: float, h: float) -> void:
 	var v := R.veicolo(int(od.v))
-	var p := _finestra(w, h, 900, 420, "RILEVAMENTO")
-	_lab(p, 24, 64, 850, "Da qui puoi osservare questi luoghi. Si pesca un esito da Rilevamento: se riesce guardi la carta e decidi se rivelarla a tutti.", 18, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var lista := R.rilevabili(v)
+	var pw: float = clampf(48 + lista.size() * 196, 900, w - 20)
+	var lato: float = minf(180, (pw - 48) / maxf(1, lista.size()) - 16)
+	var p := _finestra(w, h, pw, 420, "RILEVAMENTO")
+	var galileo := false
+	for c in R.rilevatori(v):
+		if c.t == "galileo":
+			galileo = true
+	_lab(p, 24, 64, pw - 48, "Da qui puoi osservare questi luoghi. Si pesca un esito da Rilevamento: se riesce guardi la carta e decidi se rivelarla a tutti. Ogni sonda o capsula rileva una volta per turno." + (" A bordo c'è una sonda Galileo: il rilevamento è avanzato." if galileo else ""), 18, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var x := 24.0
-	for l in R.rilevabili(v):
+	for l in lista:
 		var ll: String = l
-		_carta(p, x, 140, 180, 180, Carte.luogo(R, l), func(): overlay = ""; comando({"t": "rileva", "v": int(v.id), "l": ll}, int(v.g)))
-		_lab(p, x, 324, 180, Dati.NOMI_ESPLORABILI[l], 16, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
-		x += 196
+		_carta(p, x, 140, lato, lato, Carte.luogo(R, l), func(): overlay = ""; comando({"t": "rileva", "v": int(v.id), "l": ll}, int(v.g)))
+		_lab(p, x, 144 + lato, lato, Dati.NOMI_ESPLORABILI[l], 16, CREMA, font_m, HORIZONTAL_ALIGNMENT_CENTER)
+		x += lato + 16
 
 # ---------------------------------------------------------------- informazioni sulle carte
 func _ov_luogo(w: float, h: float) -> void:
@@ -1699,7 +1770,7 @@ func _ov_luogo(w: float, h: float) -> void:
 	var info: Dictionary = Dati.LUOGHI.get(l, {})
 	if info.has("note"):
 		t += "[b]Regole del luogo:[/b] %s\n\n" % info.note
-	if l in Dati.ESPLORABILI:
+	if Dati.e_esplorabile(l):
 		if R.rivelato(l):
 			t += "[b]Esplorato:[/b] %s\n\n" % R.carta_luogo(l).testo
 		else:
@@ -1708,7 +1779,11 @@ func _ov_luogo(w: float, h: float) -> void:
 				t += "[color=#e8b44a]Tu sai cosa c'è: %s[/color]\n\n" % R.carta_luogo(l).testo
 	if l == "radiazione" and not R.rivelato(l):
 		t += "La radiazione solare colpisce gli astronauti nei viaggi lunghi: un dado per astronauta, inabile se esce un numero fino a livello × anni.\n\n"
-	var mv: Array = info.get("manovre", [])
+	var mv: Array = Dati.manovre_di(l)
+	if info.has("fine_anno"):
+		t += "[b]Pericolo di fine anno:[/b] ogni veicolo qui (anche con clessidre) affronta %s.\n\n" % _testo_rischi({"rischi": info.fine_anno})
+	if info.has("ril"):
+		t += "[b]Telescopio:[/b] da qui si rilevano anche %s.\n\n" % ", ".join(info.ril.map(func(x): return Dati.NOMI_ESPLORABILI.get(x, x)))
 	if not mv.is_empty():
 		t += "[b]Manovre da qui:[/b]\n"
 		for m in mv:
@@ -1721,6 +1796,10 @@ func _ov_luogo(w: float, h: float) -> void:
 					riga += ", " + _anni(int(m.anni))
 				elif m.get("opz", false):
 					riga += ", anni facoltativi"
+				if m.get("aero", false):
+					riga += ", con aerofrenata"
+				if m.has("fionda"):
+					riga += ", fionda verso %s (anni esatti, solo negli anni del calendario)" % Dati.NOMI_FIONDE[m.fionda]
 			var rs := _testo_rischi(m)
 			if rs != "":
 				riga += " (" + rs + ")"
@@ -1745,22 +1824,34 @@ func _ov_missione(w: float, h: float) -> void:
 	var m := Dati.missione(od.m)
 	var p := _finestra(w, h, 980, 700, m.nome.to_upper())
 	_img(p, 24, 70, 380, 590, Carte.missione(od.m))
-	var t := "[b]%d punti[/b]  ·  missione %s\n\n%s.\n\n" % [int(m.punti), m.livello, m.testo]
+	var liv: String = m.livello
+	if liv == "op":
+		liv = "di Outer Planets" + ("" if m.gruppo == "nonesp" else " (esplorabile: %s)" % Dati.NOMI_ESPLORABILI.get(m.gruppo, m.gruppo))
+	var t := "[b]%d punti[/b]  ·  missione %s\n\n%s.\n\n" % [int(m.punti), liv, m.testo]
 	match m.tipo:
 		"spazio":
 			t += "Basta una sonda o una capsula integra in qualunque luogo fuori dalla Terra, anche il volo suborbitale."
 		"luogo":
 			t += "La sonda o la capsula deve arrivare integra e restare integra dopo i rischi del luogo."
 		"rivela":
-			t += "La completa chi rivela per primo la carta del luogo a tutti: arrivandoci o con il rilevamento a distanza."
+			if m.has("luoghi"):
+				t += "La completa chi rivela l'ultimo dei luoghi della serie (gli altri possono averli rivelati altre agenzie)."
+			else:
+				t += "La completa chi rivela per primo la carta del luogo a tutti: arrivandoci o con il rilevamento a distanza."
+		"galileo":
+			t += "La completa la prima agenzia che rileva il luogo con una sonda Galileo integra, anche se il luogo è già stato rivelato."
+		"esploratore":
+			t += "Serve un veicolo nel luogo fatto soltanto di un carico esploratore integro (se c'è altro a bordo prima si separa): lo lanci e la missione è tua."
 		"campione":
 			t += "Un veicolo con una sonda, una capsula o un astronauta in salute raccoglie il campione sul posto; il campione deve tornare sulla Terra. Le sonde attraversano l'atmosfera senza danni, le capsule no."
+			if Dati.attiva("op"):
+				t += " Con Outer Planets basta anche avere il campione a bordo dello stesso veicolo di uno scienziato in salute."
 		"uomo":
 			t += "L'astronauta deve arrivare nel luogo e tornare vivo sulla Terra (anche inabile)."
 		"stazione":
 			t += "Si controlla all'inizio dell'anno: l'astronauta deve essere vivo nel luogo (o nello spazio). Servono supporto vitale e rifornimenti per superare la fine dell'anno."
 		"vita":
-			t += "Si completa portando sulla Terra un campione di un luogo che si è rivelato abitato."
+			t += "Si completa portando sulla Terra un campione di un luogo che si è rivelato abitato" + (" (o portandolo a uno scienziato)." if Dati.attiva("op") else ".")
 	t += "\n\nQuando un'agenzia completa una missione, tutte le altre ricevono $10 per l'anno in corso."
 	_rtl(p, 430, 80, 520, 580, t, 19)
 
@@ -1776,7 +1867,12 @@ func _ov_componente(w: float, h: float) -> void:
 		"ionico":
 			t = "Propulsore ionico. Massa 1. Dà 5 di spinta per ogni anno di viaggio e si può riusare; si usa solo nelle manovre che durano almeno un anno, una volta per anno."
 		"sonda":
-			t = "Sonda. Massa 1, costo $2. Basta per le missioni con sonde, per i rilevamenti e per raccogliere campioni. Attraversa l'atmosfera senza bruciare."
+			if c.t == "galileo":
+				t = "Sonda Galileo (Outer Planets). Massa 2, costo $5, richiede Rilevamento. È una sonda a tutti gli effetti, con strumenti avanzati: il suo rilevamento completa le missioni di rilevamento avanzato e dall'orbita di Saturno può raccogliere un campione dai geyser di Encelado. È schermata: la radiazione la colpisce con un punto in meno."
+			else:
+				t = "Sonda. Massa 1, costo $2. Basta per le missioni con sonde, per i rilevamenti e per raccogliere campioni. Attraversa l'atmosfera senza bruciare."
+		"esploratore":
+			t = "Carico esploratore (Outer Planets). Massa 1, costo $3, richiede Rendezvous. Un veicolo monouso per ambienti insoliti: quando un veicolo fatto solo di un esploratore integro è nel luogo giusto lo lanci e completi la missione dell'esploratore. Non è una sonda."
 		"capsula":
 			t = "Capsula. Massa %d, %d posti, costo $%d.%s%s Richiede %s." % [int(info.massa), int(info.posti), int(info.costo), " Ha lo scudo termico: rientra nell'atmosfera pescando da Rientro." if info.get("scudo", false) else " Senza scudo termico: brucia nell'atmosfera.", " Riduce di 1 la radiazione solare." if info.has("schermo") else "", Dati.AVANZAMENTI[info.req].nome]
 		"rifornimenti":
@@ -1797,12 +1893,15 @@ func _ov_avanzamento(w: float, h: float) -> void:
 	var g := int(od.g)
 	var p := _finestra(w, h, 1100, 620, a.nome.to_upper())
 	_img(p, 24, 70, 520, 336, Carte.avanzamento(av))
-	var t := "Si pesca un esito quando %s.\n\nSuccesso: funziona.\nFallimento minore: %s.\nFallimento maggiore: %s.\n\nSi ricerca con $10 e si parte con %d esiti coperti. Ogni volta che ne peschi uno puoi pagare per toglierlo ($5 un fallimento, $10 un successo). Senza esiti l'avanzamento riesce sempre." % [a.quando, a.minore, a.maggiore, int(a.esiti)]
+	var t := "Si pesca un esito quando %s.\n\nSuccesso: funziona.\nFallimento minore: %s.\nFallimento maggiore: %s.\n\nSi ricerca con $%d e si parte con %d esiti coperti. Ogni volta che ne peschi uno puoi pagare per toglierlo ($5 un fallimento, $10 un successo). Senza esiti l'avanzamento riesce sempre." % [a.quando, a.minore, a.maggiore, R.costo_ricerca(av), int(a.esiti)]
+	if a.has("prereq"):
+		t += "\n\nPrima serve %s." % ", ".join(a.prereq.map(func(x): return Dati.AVANZAMENTI[x].nome))
 	if R.ha_av(g, av):
 		t += "\n\nOra ci sono %d esiti sulla carta." % R.esiti_su(g, av)
 	_lab(p, 570, 80, 500, t, 19, TESTO, null, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if _posso(g) and not R.ha_av(g, av):
-		_btn(p, 24, 440, 300, 60, "Ricerca ($10)", func(): overlay = ""; comando({"t": "ricerca", "av": av}, g), BTN_OK, 20, int(R.S.giocatori[g].soldi) >= 10)
+		var mt := R.motivo_ricerca(g, av)
+		_btn(p, 24, 440, 400, 60, ("Ricerca ($%d)" % R.costo_ricerca(av)) if mt == "" else mt, func(): overlay = ""; comando({"t": "ricerca", "av": av}, g), BTN_OK, 20, mt == "")
 
 func _ov_diario(w: float, h: float) -> void:
 	var p := _finestra(w, h, 1200, 880, "DIARIO DELLA PARTITA")
@@ -1960,9 +2059,12 @@ func _prova(cosa: String) -> void:
 			pass
 		"nuova":
 			schermo = "nuova"
-		"partita", "negozio", "manovra", "veicolo", "3d", "decisione", "pianificatore", "regole", "luogo":
+		"partita", "negozio", "manovra", "veicolo", "3d", "decisione", "pianificatore", "regole", "luogo", "rileva":
 			posti_cfg = [{"nome": "Stefano", "tipo": "umano", "agenzia": "nasa"}, {"nome": "", "tipo": "ia", "agenzia": "okb"}, {"nome": "", "tipo": "ia", "agenzia": "cnes"}]
 			difficolta = "difficile"
+			if par.has("op"):
+				espansioni = ["op"]
+				rapido = par.has("rapido")
 			_nuova_partita()
 			if cosa != "partita":
 				var g := 0
@@ -1975,15 +2077,23 @@ func _prova(cosa: String) -> void:
 				R.compra(g, "juno", 3)
 				R.compra(g, "sonda")
 				R.compra(g, "astronauta", 1, "pilota")
-				var ids: Array = R.S.giocatori[g].magazzino.slice(0, 6).map(func(c): return int(c.id))
+				if par.has("op"):
+					R.S.giocatori[g].av["rilevamento"] = []
+					R.compra(g, "galileo")
+				var ids: Array = R.S.giocatori[g].magazzino.filter(func(c): return c.t != "astronauta").map(func(c): return int(c.id))
 				sel_veicolo = R.assembla(g, ids)
 				mappa.sel_veicolo = sel_veicolo
+				if par.has("luogo"):
+					R.veicolo(sel_veicolo).luogo = str(par["luogo"])
 			match cosa:
 				"negozio":
 					overlay = "negozio"
 				"manovra":
 					_apri_manovra(R.veicolo(sel_veicolo))
-					od.dest = "suborbitale"
+					od.dest = str(par.get("dest", "suborbitale"))
+				"rileva":
+					overlay = "rileva"
+					od = {"v": sel_veicolo}
 				"3d":
 					vista3d = true
 				"decisione":
@@ -1997,7 +2107,7 @@ func _prova(cosa: String) -> void:
 					pagina_regole = 3
 				"luogo":
 					overlay = "luogo"
-					od = {"l": "orbita_terrestre"}
+					od = {"l": str(par.get("l", "orbita_terrestre"))}
 		"tutorial":
 			_avvia_tutorial()
 	call_deferred("_inquadra")

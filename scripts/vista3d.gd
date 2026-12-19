@@ -40,14 +40,15 @@ func _ready() -> void:
 	env.background_color = Color(0.05, 0.05, 0.06)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.6, 0.58)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	amb.environment = env
 	radice.add_child(amb)
 	var luce := DirectionalLight3D.new()
 	luce.rotation_degrees = Vector3(-58, 30, 0)
-	luce.light_energy = 0.55
+	luce.light_energy = 0.45
 	luce.shadow_enabled = true
+	luce.shadow_bias = 0.08
 	radice.add_child(luce)
 	cam = Camera3D.new()
 	cam.fov = 45
@@ -64,12 +65,19 @@ func _ready() -> void:
 	mt.uv1_scale = Vector3(1.5, 1.5, 1)
 	tavolo.material_override = mt
 	tavolo.position = Vector3(3.4, -0.01, 2.8)
+	_tavolo = tavolo
 	radice.add_child(tavolo)
 	_aggiorna_camera()
 
+var _tavolo: MeshInstance3D
+
 func inquadra() -> void:
-	bersaglio = Vector3(3.4, 0, 2.9)
-	dist = 9.5
+	var d := Carte.dim()
+	bersaglio = Vector3(d.x / 2.0, 0, d.y / 2.0 + 0.1)
+	dist = 9.5 * maxf(1.0, d.x / 6.75 * 0.85)
+	if _tavolo:
+		(_tavolo.mesh as PlaneMesh).size = Vector2(d.x + 7.0, d.y + 5.5)
+		_tavolo.position = Vector3(d.x / 2.0, -0.01, d.y / 2.0)
 	yaw = 0.0
 	pitch = deg_to_rad(58.0)
 	_aggiorna_camera()
@@ -91,7 +99,7 @@ func _aggiorna_camera() -> void:
 	cam.look_at(bersaglio, Vector3.UP)
 
 func pos_luogo(l: String) -> Vector3:
-	var p: Vector2 = Carte.POS.get(l, Vector2.ZERO)
+	var p: Vector2 = Carte.pos().get(l, Vector2.ZERO)
 	return Vector3(p.x + 0.48, 0, p.y + 0.48)
 
 func _process(d: float) -> void:
@@ -112,33 +120,44 @@ func _process(d: float) -> void:
 			_anim.erase(id)
 
 func anima_manovra(id: int, da: String, a: String) -> void:
-	if not Carte.POS.has(da) or not Carte.POS.has(a):
+	if not Carte.pos().has(da) or not Carte.pos().has(a):
 		return
 	_anim[id] = {"da": pos_luogo(da), "a": pos_luogo(a), "t": 0.0}
 
 func _ricostruisci() -> void:
-	# carte
-	for l in Carte.POS:
+	# carte (quelle di un'altra configurazione di espansioni si nascondono)
+	for l in carte:
+		carte[l].visible = Carte.pos().has(l)
+	for l in Carte.pos():
 		var mi: MeshInstance3D = carte.get(l)
 		if mi == null:
 			mi = MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.96, 0.012, 0.96)
+			# una superficie piana: tutta l'immagine sulla faccia superiore (il BoxMesh la divide in sei)
+			var pm := PlaneMesh.new()
+			pm.size = Vector2(0.96, 0.96)
 			mi.mesh = pm
 			radice.add_child(mi)
 			carte[l] = mi
-			mi.position = pos_luogo(l) + Vector3(0, 0.006, 0)
-			mi.rotation = Vector3(0, PI, 0)
+			mi.position = pos_luogo(l) + Vector3(0, 0.012, 0)
+			var sotto := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.97, 0.012, 0.97)
+			sotto.mesh = bm
+			var ms := StandardMaterial3D.new()
+			ms.albedo_color = Color(0.12, 0.1, 0.08)
+			sotto.material_override = ms
+			sotto.position = Vector3(0, -0.009, 0)
+			mi.add_child(sotto)
 		var mt := StandardMaterial3D.new()
 		mt.albedo_texture = _tx(Carte.luogo(R, l))
 		mt.roughness = 0.95
-		mt.albedo_color = Color(0.92, 0.92, 0.92)
+		mt.albedo_color = Color(0.85, 0.85, 0.85)
 		mi.material_override = mt
 	# pedine
 	var vivi := {}
 	var per_luogo := {}
 	for v in R.S.veicoli:
-		if not Carte.POS.has(v.luogo):
+		if not Carte.pos().has(v.luogo):
 			continue
 		if not per_luogo.has(v.luogo):
 			per_luogo[v.luogo] = []
@@ -230,7 +249,7 @@ func _clic(p: Vector2) -> void:
 	if vicino >= 0:
 		veicolo_cliccato.emit(vicino)
 		return
-	for l in Carte.POS:
+	for l in Carte.pos():
 		var c := pos_luogo(l)
 		if absf(w.x - c.x) < 0.48 and absf(w.z - c.z) < 0.48:
 			luogo_cliccato.emit(l)
@@ -242,8 +261,8 @@ func _sposta_schermo(dpx: Vector2) -> void:
 	var avanti := Vector3(-sin(yaw), 0, -cos(yaw))
 	bersaglio -= destra * dpx.x * k
 	bersaglio -= avanti * dpx.y * k * -1.0
-	bersaglio.x = clampf(bersaglio.x, -2, 9)
-	bersaglio.z = clampf(bersaglio.z, -2, 8)
+	bersaglio.x = clampf(bersaglio.x, -2, Carte.dim().x + 2)
+	bersaglio.z = clampf(bersaglio.z, -2, Carte.dim().y + 2)
 
 func _gui_input(e: InputEvent) -> void:
 	var g := tocco.evento(e)

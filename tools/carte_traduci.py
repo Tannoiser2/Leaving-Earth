@@ -147,7 +147,7 @@ REQ = (26, 200, 84, 590)
 def componente(nome, titolo=None, sotto=None, req=None, basso=None, req_box=REQ, basso_box=None, tit_box=TIT, sub_box=SUB, basso_font='mono', req_col=None, file=None):
     im = carica(file or f'componenti/{nome}.webp', 2)
     if titolo:
-        col = colore_testo(im, tit_box, scuro=False) if nome not in ('campione_luna', 'campione_venere', 'campione_cerere', 'campione_phobos', 'campione_marte', 'campione_mercurio') else colore_testo(im, tit_box)
+        col = colore_testo(im, tit_box, scuro=False) if not nome.startswith('campione_') else colore_testo(im, tit_box)
         im = cancella(im, tit_box, soglia=60)
         scrivi(im, tit_box, titolo, 'titolo', col)
     if sotto:

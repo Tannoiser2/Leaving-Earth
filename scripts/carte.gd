@@ -14,15 +14,43 @@ const POS := {
 	"sorvolo_lunare": Vector2(1.15, 4.6), "orbita_lunare": Vector2(2.3, 4.6), "luna": Vector2(3.45, 4.6),
 }
 const DIM_TAVOLO := Vector2(6.75, 5.6)
+## Outer Planets: il sistema solare esterno a destra di quello interno
+const POS_OP := {
+	"esterno": Vector2(4.6, 2.3),
+	"giove": Vector2(5.75, 0.0), "sorvolo_giove": Vector2(5.75, 1.15), "orbita_giove": Vector2(6.9, 1.15), "callisto": Vector2(6.9, 0.0),
+	"io": Vector2(8.05, 0.0), "europa": Vector2(8.05, 1.15), "orbita_ganimede": Vector2(8.05, 2.3), "ganimede": Vector2(6.9, 2.3),
+	"sorvolo_saturno": Vector2(6.9, 3.45), "orbita_saturno": Vector2(8.05, 3.45), "saturno": Vector2(6.9, 4.6),
+	"orbita_titano": Vector2(8.05, 4.6), "titano": Vector2(8.05, 5.75), "encelado": Vector2(6.9, 5.75),
+	"sorvolo_urano": Vector2(5.75, 4.6), "urano": Vector2(4.6, 4.6), "sorvolo_nettuno": Vector2(5.75, 5.75), "nettuno": Vector2(4.6, 5.75),
+}
+const DIM_OP := Vector2(9.05, 6.75)
+
+static var _pos_cache := {}
+static var _pos_chiave := "-"
+
+## posizioni dei luoghi con le espansioni in gioco
+static func pos() -> Dictionary:
+	var k := ",".join(Dati.attive)
+	if k != _pos_chiave:
+		_pos_chiave = k
+		_pos_cache = POS.duplicate()
+		if Dati.attiva("op"):
+			_pos_cache.merge(POS_OP)
+	return _pos_cache
+
+static func dim() -> Vector2:
+	return DIM_OP if Dati.attiva("op") else DIM_TAVOLO
 
 static func esiste(p: String) -> bool:
 	return ResourceLoader.exists(p)
 
 static func luogo(R: Regole, l: String) -> String:
-	if l in Dati.ESPLORABILI:
+	if Dati.e_esplorabile(l):
 		if R != null and R.rivelato(l):
 			return BASE + "luoghi/%s_%d.webp" % [l, int(R.S.luoghi[l].carta)]
 		return BASE + "luoghi/%s_retro.webp" % l
+	if Dati.attiva("op") and l in ["sorvolo_marte", "sorvolo_venere"]:
+		return BASE + "luoghi/%s_op.webp" % l
 	return BASE + "luoghi/%s.webp" % l
 
 static func luogo_carta(l: String, k: int) -> String:
@@ -46,7 +74,7 @@ static func tipo(t: String) -> String:
 	return BASE + "componenti/%s.webp" % t
 
 static func astronauta_abilita(ab: String) -> String:
-	return BASE + "componenti/astronauta_%s.webp" % {"medico": "yegorov", "meccanico": "aldrin", "pilota": "gagarin"}.get(ab, "gagarin")
+	return BASE + "componenti/astronauta_%s.webp" % {"medico": "yegorov", "meccanico": "aldrin", "pilota": "gagarin", "scienziato": "ride"}.get(ab, "gagarin")
 
 static func missione(id: String) -> String:
 	return BASE + "missioni/%s.webp" % id

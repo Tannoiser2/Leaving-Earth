@@ -260,7 +260,58 @@ Il pulsante [b]Pianificatore[/b] calcola il piano più economico per qualunque d
 [b]Orbita di Mercurio[/b]: Trasferimento interno 7 (1 anno, radiazione); Mercurio 2 (atterraggio).  [b]Mercurio[/b]: Orbita di Mercurio 2.
 
 Le manovre «Esterno» verso il Trasferimento ai pianeti esterni servono solo con l'espansione Outer Planets."""],
-	["19. Note sulla versione digitale", """• Il programma tiene segreti gli esiti sugli avanzamenti: vedi solo quanti sono, come nel gioco da tavolo.
+	["19. Outer Planets: preparazione", """[b]Outer Planets[/b] porta la corsa allo spazio fino al [b]1986[/b] e ai pianeti giganti: Giove con le sue quattro grandi lune, Saturno con Titano ed Encelado, Urano e Nettuno. La si attiva nella schermata «Nuova partita».
+
+[b]Luoghi.[/b] Il sistema esterno si aggiunge al tavolo: Trasferimento ai pianeti esterni, sorvoli e orbite di Giove e Saturno, Orbita di Ganimede e di Titano, sorvoli di Urano e Nettuno, le lune (Io, Europa, Ganimede, Callisto, Titano, Encelado) e i pericoli dei pianeti (Giove, Saturno, Urano, Nettuno), che si esplorano come la Radiazione solare. Le carte Sorvolo di Marte e Sorvolo di Venere sono sostituite da quelle nuove, con la fionda verso Giove e l'aerofrenata. Le carte base Orbita terrestre, Orbita di Marte e Cerere hanno una manovra «Esterno» verso il trasferimento esterno, che ora diventa disponibile.
+
+[b]Missioni.[/b] Si pescano missioni del gioco base e missioni [b]non esplorabili[/b] dei pianeti esterni:
+• Facile: 5 facili + 3 non esplorabili (tetto 6 punti)
+• Normale: 3 facili, 1 media + 4 non esplorabili (tetto 13 punti)
+• Difficile: 3 facili, 2 medie, 1 difficile + 5 non esplorabili (tetto 24 punti)
+• Molto difficile: 1 facile, 2 medie, 1 difficile + 6 non esplorabili (nessun tetto)
+Le missioni di Outer Planets che valgono più del tetto escono dal gioco. Le [b]missioni esplorabili[/b] stanno in mazzetti accanto ai loro luoghi (Giove, Saturno, le lune): quando un luogo viene rivelato si guarda la lettera greca sulla carta (alfa, beta, gamma) e si pesca a caso una missione del suo mazzetto con la stessa lettera. Quella missione entra in gioco subito, e l'azione che ha rivelato il luogo può già completarla.
+
+[b]Partenza rapida.[/b] Si può cominciare nel 1966: ogni agenzia prende due avanzamenti gratis, senza esiti, fra quelli che non hanno prerequisiti (non Aerofrenata né Razzi Proton). Il programma li offre come «prendi gratis» sulle carte avanzamento.
+
+[b]Nuovi componenti e avanzamenti.[/b] Razzo [b]Proton[/b] (massa 6, spinta 70, $12; serve l'avanzamento Razzi Proton, che si ricerca solo dopo i Razzi Soyuz). Sonda [b]Galileo[/b] (massa 2, $5, serve Rilevamento): una sonda schermata con strumenti avanzati. [b]Carico esploratore[/b] (massa 1, $3, serve Rendezvous). [b]Scienziati[/b] ($5): astronauti che esaminano i campioni. Avanzamento [b]Aerofrenata[/b] (si ricerca solo dopo il Rientro). Nuovi campioni: Io, Europa, Ganimede, Callisto, Titano, Encelado e gli anelli di Saturno."""],
+	["20. Outer Planets: manovre", """[b]Fionde gravitazionali.[/b] Le manovre con il simbolo di un pianeta (Giove, Saturno, Urano, Nettuno) sono fionde: si possono fare [b]solo negli anni segnati sul calendario[/b] e durano [b]esattamente[/b] gli anni scritti, né di più né di meno. Il calendario in alto mostra sotto ogni anno i pallini colorati delle fionde disponibili (arancio Giove, giallo Saturno, verde Urano, blu Nettuno):
+• Giove: tutti gli anni pari dal 1956 al 1986
+• Saturno: 1957, 1960, 1963, 1966, 1969, 1972, 1975, 1978, 1981, 1984
+• Urano: 1957, 1962, 1967, 1972, 1977, 1982
+• Nettuno: 1958, 1964, 1970, 1976, 1982
+Esempio: per arrivare a Saturno nel 1983 serve il sorvolo di Giove nel 1981, quindi il sorvolo di Venere nel 1980, quindi la partenza dall'orbita terrestre nel 1978. Partendo nel 1972 c'è un unico viaggio che tocca Giove, Saturno, Urano e Nettuno: il Grand Tour delle Voyager. Attenzione: in un sorvolo non si aspetta, a fine turno il veicolo si perde; nei luoghi stabili (orbite, trasferimento esterno) si può attendere l'anno giusto.
+
+[b]Più manovre verso lo stesso luogo.[/b] Alcuni luoghi hanno due manovre verso la stessa destinazione, con difficoltà e pericoli diversi (per esempio dal Trasferimento esterno all'Orbita terrestre: difficoltà 9, oppure 1 con l'aerofrenata). Nella finestra della manovra compaiono come due pulsanti distinti.
+
+[b]Aerofrenata.[/b] Sfiorare l'alta atmosfera per frenare. Senza l'avanzamento Aerofrenata il veicolo brucia ed è distrutto. Con l'avanzamento si pesca: successo, nessun danno; fallimento minore, un componente a scelta si danneggia e poi il veicolo affronta l'ingresso in atmosfera (come un rientro); fallimento maggiore, il veicolo è distrutto.
+
+[b]Ordine dei pericoli.[/b] I pericoli si affrontano nell'ordine scritto: per esempio dall'Orbita di Giove a Io si affronta subito il pericolo di Giove, poi si possono aggiungere clessidre, e all'arrivo si affrontano l'atterraggio e Io. Il programma li applica da solo e li elenca nella finestra della manovra."""],
+	["21. Outer Planets: luoghi e radiazione", """[b]Radiazione.[/b] Fra i pianeti esterni la radiazione è comune. Oltre alla radiazione solare (che dipende dagli anni di viaggio) ci sono due tipi nuovi, che non dipendono dagli anni:
+• [b]un dado per astronauta[/b]: con il numero indicato o meno è inabile;
+• [b]un dado per sonda/capsula[/b]: con il numero indicato o meno si danneggia.
+Si tira per tutti prima di qualunque altra azione (un medico cura solo dopo). La capsula [b]Aldrin[/b] e la sonda [b]Galileo[/b] sono schermate: riducono di uno il livello di radiazione per sé stesse e per gli occupanti, non per gli altri componenti.
+
+[b]Detriti.[/b] Gli anelli di Saturno possono avere detriti: un dado, e con 1-2 un componente a scelta si danneggia (se nessuno può danneggiarsi, il veicolo è distrutto).
+
+[b]Pericoli di fine anno.[/b] L'Orbita di Giove, Io, Europa e l'Orbita di Saturno hanno un pericolo di fine anno (simbolo della clessidra accanto al pianeta): colpisce ogni veicolo che si trova lì alla fine dell'anno, anche con clessidre. Si risolve dopo aver tolto le clessidre. L'ordine dell'anno diventa: missioni di inizio anno, fondi, turni, riparazioni sulla Terra, sopravvivenza, clessidre, pericoli di fine anno.
+
+[b]Rilevamento col telescopio.[/b] Da alcuni luoghi si possono rilevare anche luoghi non raggiungibili con una sola manovra (simbolo del telescopio): dal Sorvolo di Giove le quattro lune, dall'Orbita di Giove Ganimede, dal Sorvolo di Saturno Titano ed Encelado. Ogni sonda o capsula rileva [b]una sola volta per turno[/b]: è importante nei sorvoli, dove a fine turno parte la manovra automatica.
+
+[b]Cosa si può scoprire.[/b] Oceani sotto il ghiaccio, vulcani, minerali preziosi (campioni da vendere sulla Terra: Io $75, Ganimede $50, Callisto $25), idrocarburi su Titano (rifornimenti), vita su Europa, Titano o Encelado, una forza sconosciuta che distrugge i veicoli su Europa, geyser su Encelado (una Galileo in orbita di Saturno ne raccoglie un campione). Il campione degli anelli di Saturno si raccoglie solo in orbita di Saturno."""],
+	["22. Outer Planets: missioni nuove", """[b]Missioni di rilevamento multiplo.[/b] Alcune chiedono di rivelare più luoghi (Grand Tour: Giove, Saturno, Urano e Nettuno; Sistema di Giove: Giove e le quattro lune). Le completa chi rivela l'ultimo luogo della serie, anche se gli altri li hanno rivelati altre agenzie.
+
+[b]Rilevamento avanzato.[/b] Lo completa la prima agenzia che rileva il luogo con una sonda [b]Galileo[/b] integra, anche se il luogo era già stato rivelato. Il programma usa da solo la Galileo, se è a bordo e non ha ancora rilevato in questo turno.
+
+[b]Esploratori.[/b] Serve un veicolo nel luogo fatto soltanto di un carico esploratore integro: se c'è altro a bordo, prima si separa. Poi si «lancia» l'esploratore (pulsante nel pannello del veicolo): il veicolo si scarta e la missione è tua.
+
+[b]Campioni e vita con gli scienziati.[/b] Le missioni che chiedono di portare un campione sulla Terra si completano anche avendo il campione a bordo dello stesso veicolo di uno scienziato in salute, ovunque sia. Lo stesso vale per la vita extraterrestre.
+
+[b]Stazioni.[/b] Stazione gioviana: un astronauta in orbita di Giove, in orbita di Ganimede o su una luna di Giove a inizio anno. Stazione saturniana: in orbita di Saturno, in orbita di Titano, su Titano o su Encelado.
+
+[b]Missioni impossibili.[/b] Una missione esce dal gioco solo quando si dimostra che non si può più fare. La vita extraterrestre è impossibile solo quando tutti i luoghi che potrebbero ospitarla sono stati rivelati senza vita.
+
+[b]Consigli.[/b] Le missioni non esplorabili di rilevamento valgono parecchi punti e costano poco: una sonda con il Rilevamento al sorvolo di Giove nel giusto anno rivela il pianeta e le lune in pochi turni. Pianifica i viaggi con il calendario delle fionde: un anno di ritardo può costare un decennio. Le sonde Galileo resistono meglio alla radiazione di Giove. L'aerofrenata fa risparmiare moltissima spinta, ma solo con l'avanzamento collaudato."""],
+	["23. Note sulla versione digitale", """• Il programma tiene segreti gli esiti sugli avanzamenti: vedi solo quanti sono, come nel gioco da tavolo.
 • Le carte dei luoghi esplorati da un solo giocatore restano coperte sul tavolo finché non vengono rivelate; chi le ha viste le ritrova descritte toccando il luogo (se gioca da solo su questo schermo, o sul proprio telefono).
 • Gli astronauti si comprano scegliendo la specialità; il nome è quello di una carta originale.
 • Negli ingressi in atmosfera il programma sistema da solo gli astronauti nelle capsule con lo scudo termico (la scelta migliore). Nel supporto vitale i sopravvissuti occupano i posti delle capsule che hanno funzionato.

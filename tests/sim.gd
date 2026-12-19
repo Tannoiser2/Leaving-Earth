@@ -19,11 +19,13 @@ func _init() -> void:
 		r.decisore = func(g, req): return ias[g].decidi(req)
 		if args.has("traccia"):
 			r.evento.connect(func(e): if e.e == "log": print(r.S.anno, " ", e.t))
-		r.nuova_partita(lista, diff, 1000 + k)
+		var esp := []
+		if args.has("op"): esp.append("op")
+		r.nuova_partita(lista, diff, 1000 + k, {"espansioni": esp, "rapido": args.has("rapido")})
 		for i in gioc:
 			ias.append(IA.new(r, i))
 		var passi := 0
-		while not r.S.finita and passi < 2000:
+		while not r.S.finita and passi < 4000:
 			passi += 1
 			await ias[r.g_corrente()].gioca_turno()
 		var riga := "partita %d: anno %d, missioni rimaste %s, " % [k, r.S.anno, r.S.missioni]

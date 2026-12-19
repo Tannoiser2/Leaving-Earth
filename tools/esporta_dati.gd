@@ -4,7 +4,8 @@ func _init() -> void:
 	var d := {
 		"avanzamenti": Dati.AVANZAMENTI, "ordine_av": Dati.ORDINE_AVANZAMENTI, "componenti": Dati.COMPONENTI, "negozio": Dati.NEGOZIO,
 		"luoghi": Dati.LUOGHI, "carte_luogo": Dati.CARTE_LUOGO, "nomi_esp": Dati.NOMI_ESPLORABILI, "missioni": Dati.MISSIONI,
-		"agenzie": Dati.AGENZIE, "abilita": Dati.ABILITA,
+		"agenzie": Dati.AGENZIE, "abilita": Dati.ABILITA, "missioni_op": Dati.MISSIONI_OP, "fionde": Dati.FIONDE,
+		"nomi_fionde": Dati.NOMI_FIONDE, "astronauti": Dati.ASTRONAUTI,
 	}
 	var f := FileAccess.open("res://web/dati.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(d))

@@ -17,12 +17,19 @@ var occupato := false   # un'azione è in corso
 var ritmo: Callable
 
 # =================================================================== partita
-func nuova_partita(giocatori: Array, difficolta := "normale", seme := 0) -> void:
+## opzioni: {"espansioni": ["op"], "rapido": true (Outer Planets: si parte dal 1966 con due avanzamenti gratis)}
+func nuova_partita(giocatori: Array, difficolta := "normale", seme := 0, opzioni := {}) -> void:
 	if seme == 0:
 		seme = randi()
 	rng.seed = seme
+	var esp: Array = opzioni.get("espansioni", [])
+	Dati.attive = esp.duplicate()
+	var lungo := esp.has("op") or esp.has("st")
+	var rapido: bool = esp.has("op") and opzioni.get("rapido", false)
 	S = {
-		"versione": 1, "seme": seme, "anno": Dati.ANNO_INIZIO, "difficolta": difficolta,
+		"versione": 2, "seme": seme, "anno": Dati.ANNO_RAPIDO if rapido else Dati.ANNO_INIZIO, "difficolta": difficolta,
+		"espansioni": esp.duplicate(), "anno_fine": Dati.ANNO_FINE_LUNGO if lungo else Dati.ANNO_FINE, "rapido": rapido,
+		"nturno": 0, "mazzi_op": {},
 		"giocatori": [], "veicoli": [], "prossimo_id": 1, "missioni": [], "missioni_fatte": {},
 		"luoghi": {}, "mazzo": [], "scarti": [], "turno": 0, "ordine": [], "passi": 0,
 		"diario": [], "finita": false, "vincitore": -1, "fase": "turni", "azioni_turno": 0,
@@ -37,7 +44,7 @@ func nuova_partita(giocatori: Array, difficolta := "normale", seme := 0) -> void
 		S.giocatori.append({
 			"nome": p.get("nome", ag.nome), "agenzia": ag.id, "tipo": p.get("tipo", "umano"),
 			"soldi": 0, "av": {}, "scoperto": {}, "magazzino": [], "morti": [], "missioni": [],
-			"visti": {}, "slot": p.get("slot", i),
+			"visti": {}, "slot": p.get("slot", i), "gratis": 2 if rapido else 0,
 		})
 	# mazzo degli esiti
 	for k in Dati.ESITI:
@@ -45,10 +52,12 @@ func nuova_partita(giocatori: Array, difficolta := "normale", seme := 0) -> void
 			S.mazzo.append(k)
 	_mescola(S.mazzo)
 	# luoghi da esplorare: una carta coperta a caso
-	for l in Dati.ESPLORABILI:
+	for l in Dati.esplorabili():
 		S.luoghi[l] = {"carta": rng.randi_range(0, Dati.CARTE_LUOGO[l].size() - 1), "rivelato": false}
 	# missioni
 	var d: Dictionary = Dati.DIFFICOLTA.get(difficolta, Dati.DIFFICOLTA.normale)
+	if esp.has("op"):
+		d = Dati.DIFFICOLTA_OP.get(difficolta, Dati.DIFFICOLTA_OP.normale)
 	for liv in ["facile", "media", "difficile"]:
 		var mazzo := []
 		for m in Dati.MISSIONI:
@@ -57,12 +66,32 @@ func nuova_partita(giocatori: Array, difficolta := "normale", seme := 0) -> void
 		_mescola(mazzo)
 		for k in mini(d[liv], mazzo.size()):
 			S.missioni.append(mazzo[k])
+	if esp.has("op"):
+		# non esplorabili sul tavolo; le esplorabili in mazzetti accanto ai loro luoghi
+		var ne := []
+		for m in Dati.MISSIONI_OP:
+			if int(m.punti) > int(d.tetto):
+				continue
+			if m.gruppo == "nonesp":
+				ne.append(m.id)
+			else:
+				if not S.mazzi_op.has(m.gruppo):
+					S.mazzi_op[m.gruppo] = []
+				S.mazzi_op[m.gruppo].append(m.id)
+		_mescola(ne)
+		for k in mini(int(d.nonesp), ne.size()):
+			S.missioni.append(ne[k])
+		for l in S.mazzi_op:
+			_mescola(S.mazzi_op[l])
 	S.missioni.sort_custom(func(a, b): return Dati.missione(a).punti < Dati.missione(b).punti)
 	_log("Inizia la corsa allo spazio: è il %d." % S.anno)
 	_inizio_anno()
 
 func carica(stato: Dictionary) -> void:
 	S = stato
+	Dati.attive = S.get("espansioni", []).duplicate()
+	if not S.has("anno_fine"):
+		S.anno_fine = Dati.ANNO_FINE
 	rng.seed = int(S.get("seme", 1)) + int(S.get("prossimo_id", 1)) * 7919 + S.diario.size()
 
 func g_corrente() -> int:
@@ -133,7 +162,7 @@ func massa(v: Dictionary) -> int:
 func posti(v: Dictionary) -> int:
 	var n := 0
 	for c in v.comp:
-		if c.t in ["vostok", "eagle", "apollo", "aldrin"]:
+		if c.t in Dati.CAPSULE:
 			n += int(Dati.COMPONENTI[c.t].posti)
 	return n
 
@@ -145,7 +174,7 @@ func ha_lavoratore(v: Dictionary, anche_astronauta := false) -> bool:
 	for c in v.comp:
 		if c.get("d", false):
 			continue
-		if c.t == "sonda" or c.t in ["vostok", "eagle", "apollo", "aldrin"]:
+		if c.t in Dati.SONDE or c.t in Dati.CAPSULE:
 			return true
 		if anche_astronauta and c.t == "astronauta":
 			return true
@@ -299,14 +328,43 @@ func _dai_avanzamento(g: int, av: String, senza_esiti: bool) -> void:
 func puo_agire(g: int) -> bool:
 	return not S.finita and S.fase == "turni" and g_corrente() == g and not occupato
 
+## "" se l'avanzamento si può ricercare, altrimenti il motivo
+func motivo_ricerca(g: int, av: String) -> String:
+	var p: Dictionary = S.giocatori[g]
+	if not Dati.AVANZAMENTI.has(av) or not Dati.ok(Dati.AVANZAMENTI[av]):
+		return "non in gioco"
+	if p.av.has(av):
+		return "già tuo"
+	for r in Dati.AVANZAMENTI[av].get("prereq", []):
+		if not p.av.has(r):
+			return "serve prima " + Dati.AVANZAMENTI[r].nome
+	if int(p.get("gratis", 0)) > 0:
+		if not Dati.AVANZAMENTI[av].get("prereq", []).is_empty():
+			return "non si prende gratis"
+		return ""
+	if p.soldi < costo_ricerca(av):
+		return "soldi insufficienti"
+	return ""
+
+func costo_ricerca(av: String) -> int:
+	return int(Dati.AVANZAMENTI.get(av, {}).get("costo", Dati.COSTO_RICERCA))
+
 func ricerca(g: int, av: String) -> bool:
 	var p: Dictionary = S.giocatori[g]
-	if p.av.has(av) or p.soldi < Dati.COSTO_RICERCA or not Dati.AVANZAMENTI.has(av):
+	if motivo_ricerca(g, av) != "":
 		return false
-	p.soldi -= Dati.COSTO_RICERCA
+	if int(p.get("gratis", 0)) > 0:
+		p.gratis = int(p.gratis) - 1
+		await _dai_avanzamento(g, av, true)
+		S.azioni_turno += 1
+		_log("%s prende %s gratis e senza esiti (partenza rapida)." % [_nome(g), Dati.AVANZAMENTI[av].nome], g)
+		evento.emit({"e": "ricerca", "g": g, "av": av})
+		cambiato.emit()
+		return true
+	p.soldi -= costo_ricerca(av)
 	await _dai_avanzamento(g, av, false)
 	S.azioni_turno += 1
-	_log("%s ricerca %s ($10, %d esiti sulla carta)." % [_nome(g), Dati.AVANZAMENTI[av].nome, p.av[av].size()], g)
+	_log("%s ricerca %s ($%d, %d esiti sulla carta)." % [_nome(g), Dati.AVANZAMENTI[av].nome, costo_ricerca(av), p.av[av].size()], g)
 	evento.emit({"e": "ricerca", "g": g, "av": av})
 	cambiato.emit()
 	return true
@@ -314,7 +372,7 @@ func ricerca(g: int, av: String) -> bool:
 func puo_comprare(g: int, t: String) -> String:
 	## "" se si può, altrimenti il motivo
 	var info: Dictionary = Dati.COMPONENTI.get(t, {})
-	if info.is_empty() or t == "campione":
+	if info.is_empty() or t == "campione" or not Dati.ok(info):
 		return "non si compra"
 	if info.req != "" and not ha_av(g, info.req):
 		return "serve " + Dati.AVANZAMENTI[info.req].nome
@@ -356,13 +414,14 @@ func _scegli_astronauta(abilita: String) -> Dictionary:
 			if c.t == "astronauta":
 				usati[c.n] = 1
 	var cand := []
-	for a in Dati.ASTRONAUTI:
-		if (abilita == "" or a.abilita == abilita) and not usati.has(a.nome):
+	var ammessi: Array = Dati.ASTRONAUTI.filter(func(a): return Dati.ok(a) and ((abilita == "" and a.abilita != "scienziato") or a.abilita == abilita))
+	if ammessi.is_empty():
+		ammessi = Dati.ASTRONAUTI.filter(func(a): return a.abilita != "scienziato")
+	for a in ammessi:
+		if not usati.has(a.nome):
 			cand.append(a)
 	if cand.is_empty():
-		for a in Dati.ASTRONAUTI:
-			if abilita == "" or a.abilita == abilita:
-				cand.append(a)
+		cand = ammessi
 	return cand[rng.randi_range(0, cand.size() - 1)]
 
 ## monta un nuovo veicolo sulla Terra con componenti del magazzino
@@ -437,6 +496,8 @@ func opzioni_tempo(m: Dictionary) -> Array:
 	if m.get("auto", false):
 		return [{"anni": 0, "diff": 0}]
 	var d := int(m.get("diff", 0))
+	if m.has("fionda"):
+		return [{"anni": base, "diff": d}]
 	# più veloce
 	var a := base
 	var dd := d
@@ -478,6 +539,17 @@ func motivo_no_manovra(g: int, v: Dictionary) -> String:
 		return "è ancora in viaggio"
 	return ""
 
+## "" se la manovra è disponibile quest'anno (le fionde solo negli anni del calendario)
+func motivo_manovra(m: Dictionary) -> String:
+	if m.has("fionda") and not Dati.FIONDE.get(m.fionda, []).has(int(S.anno)):
+		var prossimo := 0
+		for a in Dati.FIONDE.get(m.fionda, []):
+			if int(a) > int(S.anno):
+				prossimo = int(a)
+				break
+		return "fionda verso %s non disponibile nel %d%s" % [Dati.NOMI_FIONDE[m.fionda], int(S.anno), (" (prossima: %d)" % prossimo) if prossimo > 0 else ""]
+	return ""
+
 ## esegue una manovra. propulsori = id dei razzi/propulsori ionici da accendere, nell'ordine.
 ## Ritorna "ok", "fermo" (spinta insufficiente) o "distrutto".
 func manovra(g: int, vid: int, dest: String, anni: int, propulsori: Array) -> String:
@@ -485,8 +557,9 @@ func manovra(g: int, vid: int, dest: String, anni: int, propulsori: Array) -> St
 	if v.is_empty() or motivo_no_manovra(g, v) != "":
 		return "fermo"
 	var m := Dati.manovra(v.luogo, dest)
-	if m.is_empty():
+	if m.is_empty() or motivo_manovra(m) != "":
 		return "fermo"
+	dest = m.a
 	occupato = true
 	var diff := int(m.get("diff", 0))
 	for o in opzioni_tempo(m):
@@ -569,8 +642,14 @@ func manovra(g: int, vid: int, dest: String, anni: int, propulsori: Array) -> St
 
 func _rischi_partenza(g: int, v: Dictionary, m: Dictionary, anni: int) -> String:
 	if m.a == "perso":
-		_log("Il veicolo di %s si perde nello spazio." % _nome(g), g)
-		await _distruggi(v, "perso")
+		# prima i pericoli scritti sulla manovra (per esempio il passaggio vicino a Giove), poi il veicolo si perde
+		for r in m.get("rischi", []):
+			if not S.veicoli.has(v):
+				break
+			await _rischio(g, v, r)
+		if S.veicoli.has(v):
+			_log("Il veicolo di %s si perde nello spazio." % _nome(g), g)
+			await _distruggi(v, "perso")
 		return "distrutto"
 	for r in m.get("rischi", []):
 		if r == "rad":
@@ -627,6 +706,8 @@ func _radiazione(g: int, v: Dictionary, anni: int) -> void:
 func _rischio(g: int, v: Dictionary, r: String) -> String:
 	if r == "atm":
 		return await _atmosfera(g, v)
+	if r == "aero":
+		return await _aerofrenata(g, v)
 	if r == "att" or r == "att?":
 		if r == "att?":
 			if not ha_av(g, "atterraggio"):
@@ -691,6 +772,69 @@ func _atmosfera(g: int, v: Dictionary) -> String:
 	if v.comp.is_empty():
 		await _distruggi(v, "atmosfera")
 		return "distrutto"
+	return "ok"
+
+## aerofrenata (Outer Planets): senza l'avanzamento il veicolo brucia; con l'avanzamento si pesca
+func _aerofrenata(g: int, v: Dictionary) -> String:
+	if not ha_av(g, "aerofrenata"):
+		evento.emit({"e": "esplosione", "g": g, "v": int(v.id), "luogo": v.luogo})
+		_log("Senza l'avanzamento Aerofrenata il veicolo di %s brucia nell'alta atmosfera." % _nome(g), g)
+		await _distruggi(v, "aerofrenata")
+		return "distrutto"
+	var e := await _esito(g, "aerofrenata", "Aerofrenata")
+	if e == "S":
+		_log("Aerofrenata riuscita.", g)
+		return "ok"
+	if e == "M":
+		evento.emit({"e": "esplosione", "g": g, "v": int(v.id), "luogo": v.luogo})
+		_log("L'aerofrenata fallisce: il veicolo di %s è distrutto." % _nome(g), g)
+		await _distruggi(v, "aerofrenata")
+		return "distrutto"
+	if not await _danneggia(g, v, "Aerofrenata difficile"):
+		return "distrutto"
+	return await _atmosfera(g, v)
+
+## radiazione e detriti dei luoghi di Outer Planets (si tira un dado da 8 per ciascuno)
+func _effetti_luogo(g: int, v: Dictionary, l: String, carta: Dictionary) -> String:
+	var nome: String = Dati.NOMI_ESPLORABILI.get(l, l)
+	if carta.has("rad_ast"):
+		# chi siede nella capsula Aldrin (schermata) ha un punto di radiazione in meno
+		var posti_schermati := 0
+		for c in v.comp:
+			if c.t == "aldrin" and not c.get("d", false):
+				posti_schermati += int(Dati.COMPONENTI.aldrin.posti)
+		var k := 0
+		for a in astronauti(v):
+			var soglia := int(carta.rad_ast) - (1 if k < posti_schermati else 0)
+			k += 1
+			var d := rng.randi_range(1, 8)
+			evento.emit({"e": "dado", "g": g, "n": d, "soglia": soglia, "perche": "radiazione di " + nome, "chi": a.n})
+			if d <= soglia:
+				a.d = true
+				_log("Radiazione di %s: %s tira %d (soglia %d) ed è inabile." % [nome, a.n, d, soglia], g)
+			else:
+				_log("Radiazione di %s: %s tira %d (soglia %d), nessun danno." % [nome, a.n, d, soglia], g)
+	if carta.has("rad_sonde"):
+		for c in v.comp.duplicate():
+			if not (c.t in Dati.SONDE or c.t in Dati.CAPSULE) or c.get("d", false):
+				continue
+			var soglia := int(carta.rad_sonde) - int(Dati.COMPONENTI[c.t].get("schermo", 0))
+			var d := rng.randi_range(1, 8)
+			evento.emit({"e": "dado", "g": g, "n": d, "soglia": soglia, "perche": "radiazione di " + nome, "chi": Dati.COMPONENTI[c.t].nome})
+			if d <= soglia:
+				c.d = true
+				_log("Radiazione di %s: %s tira %d (soglia %d) e si danneggia." % [nome, Dati.COMPONENTI[c.t].nome, d, soglia], g)
+			else:
+				_log("Radiazione di %s: %s tira %d (soglia %d), nessun danno." % [nome, Dati.COMPONENTI[c.t].nome, d, soglia], g)
+	if carta.has("detriti"):
+		var d := rng.randi_range(1, 8)
+		evento.emit({"e": "dado", "g": g, "n": d, "soglia": int(carta.detriti), "perche": "detriti di " + nome, "chi": "veicolo"})
+		if d <= int(carta.detriti):
+			_log("Detriti di %s: il dado dà %d." % [nome, d], g)
+			if not await _danneggia(g, v, "Detriti di " + nome):
+				return "distrutto"
+		else:
+			_log("Detriti di %s: il dado dà %d, nessun danno." % [nome, d], g)
 	return "ok"
 
 ## danneggia un componente a scelta; se non ce n'è nessuno danneggiabile il veicolo è distrutto
@@ -772,7 +916,7 @@ func _esplora(g: int, v: Dictionary, l: String) -> String:
 		_log("%s: %s" % [Dati.NOMI_ESPLORABILI[l], carta.testo], g)
 		await _distruggi(v, "luogo")
 		return "distrutto"
-	return "ok"
+	return await _effetti_luogo(g, v, l, carta)
 
 func _rivela(g: int, l: String) -> void:
 	if rivelato(l):
@@ -781,10 +925,33 @@ func _rivela(g: int, l: String) -> void:
 	var carta := carta_luogo(l)
 	_log("%s rivela %s: %s." % [_nome(g), Dati.NOMI_ESPLORABILI[l], carta.testo], g)
 	evento.emit({"e": "rivelato", "g": g, "luogo": l})
-	# missioni di esplorazione: a chi rivela per primo
+	# Outer Planets: il luogo rivelato porta in gioco una missione esplorabile con la stessa lettera
+	var lettere: Array = carta.get("lettere", [])
+	if S.get("mazzi_op", {}).has(l) and not lettere.is_empty():
+		var cand := []
+		for id in S.mazzi_op[l]:
+			for x in Dati.missione(id).lettere:
+				if lettere.has(x) and not cand.has(id):
+					cand.append(id)
+		if not cand.is_empty():
+			var id: String = cand[rng.randi_range(0, cand.size() - 1)]
+			S.mazzi_op[l].erase(id)
+			S.missioni.append(id)
+			_log("Nuova missione in gioco: «%s» (%d punti)." % [Dati.missione(id).nome, int(Dati.missione(id).punti)])
+			evento.emit({"e": "nuova_missione", "m": id})
+	# missioni di esplorazione: a chi rivela per primo (o a chi completa la serie)
 	for mid in S.missioni.duplicate():
 		var m := Dati.missione(mid)
-		if m.tipo == "rivela" and m.luogo == l:
+		if m.tipo != "rivela":
+			continue
+		var tutti: Array = m.get("luoghi", [m.get("luogo", "")])
+		if not tutti.has(l):
+			continue
+		var fatto := true
+		for x in tutti:
+			if not rivelato(x):
+				fatto = false
+		if fatto:
 			_assegna(g, mid)
 	_controlla_impossibili()
 
@@ -853,20 +1020,38 @@ func separa(g: int, vid: int, ids: Array) -> int:
 ## luoghi che un veicolo può rilevare da dove si trova
 func rilevabili(v: Dictionary) -> Array:
 	var r := []
-	for m in Dati.LUOGHI.get(v.luogo, {}).get("manovre", []):
+	for m in Dati.manovre_di(v.luogo):
 		for x in m.get("rischi", []) + m.get("arrivo", []):
 			if x == "rad" and not r.has("radiazione"):
 				r.append("radiazione")
 			elif x.begins_with("esp:"):
 				var l: String = x.substr(4)
-				if l != "suborbitale" and not r.has(l):
+				if l != "suborbitale" and not r.has(l) and S.luoghi.has(l):
 					r.append(l)
+	# il simbolo del telescopio: luoghi osservabili anche se non raggiungibili con una manovra
+	for l in Dati.LUOGHI.get(v.luogo, {}).get("ril", []):
+		if not r.has(l) and S.luoghi.has(l):
+			r.append(l)
 	return r
+
+## sonde e capsule integre che non hanno ancora rilevato in questo turno (ognuna una volta per turno)
+func rilevatori(v: Dictionary) -> Array:
+	return v.comp.filter(func(c): return (c.t in Dati.SONDE or c.t in Dati.CAPSULE) and not c.get("d", false) and int(c.get("ril", -1)) != int(S.get("nturno", 0)))
+
+func puo_rilevare(g: int, v: Dictionary) -> bool:
+	return int(v.g) == g and int(v.tempo) == 0 and ha_av(g, "rilevamento") and not rilevatori(v).is_empty() and not rilevabili(v).is_empty()
 
 func rileva(g: int, vid: int, l: String) -> bool:
 	var v := veicolo(vid)
-	if v.is_empty() or int(v.g) != g or int(v.tempo) > 0 or not ha_av(g, "rilevamento") or not ha_lavoratore(v) or not rilevabili(v).has(l):
+	if v.is_empty() or not puo_rilevare(g, v) or not rilevabili(v).has(l):
 		return false
+	# una Galileo integra fa il rilevamento avanzato
+	var chi: Array = rilevatori(v)
+	var strum: Dictionary = chi[0]
+	for c in chi:
+		if c.t == "galileo":
+			strum = c
+	strum.ril = int(S.get("nturno", 0))
 	occupato = true
 	S.azioni_turno += 1
 	var e := await _esito(g, "rilevamento", "Rilevamento di %s" % Dati.NOMI_ESPLORABILI[l])
@@ -882,25 +1067,75 @@ func rileva(g: int, vid: int, l: String) -> bool:
 			_rivela(g, l)
 		else:
 			_log("%s osserva %s ma tiene per sé quello che ha visto." % [_nome(g), Dati.NOMI_ESPLORABILI[l]], g)
+	if strum.t == "galileo":
+		_log("La sonda Galileo studia %s nel dettaglio." % Dati.NOMI_ESPLORABILI[l], g)
+		for mid in S.missioni.duplicate():
+			var m := Dati.missione(mid)
+			if m.tipo == "galileo" and m.luogo == l:
+				_assegna(g, mid)
 	occupato = false
 	cambiato.emit()
 	return true
 
-func puo_campionare(v: Dictionary) -> bool:
-	return Dati.LUOGHI.get(v.luogo, {}).get("corpo", false) and v.luogo != "terra" and int(v.tempo) == 0 and ha_lavoratore(v, true)
+## campioni che il veicolo può raccogliere dove si trova
+func campioni_possibili(v: Dictionary) -> Array:
+	var r := []
+	if int(v.tempo) > 0 or v.luogo == "terra" or not ha_lavoratore(v, true):
+		return r
+	var info: Dictionary = Dati.LUOGHI.get(v.luogo, {})
+	if info.get("corpo", false):
+		r.append(v.luogo)
+	if info.has("campione"):
+		r.append(info.campione)
+	# geyser di Encelado: una Galileo integra raccoglie il campione dall'orbita di Saturno
+	if v.luogo == "orbita_saturno" and rivelato("encelado") and carta_luogo("encelado").get("geyser", false):
+		for c in v.comp:
+			if c.t == "galileo" and not c.get("d", false):
+				r.append("encelado")
+				break
+	return r
 
-func campiona(g: int, vid: int) -> bool:
+func puo_campionare(v: Dictionary) -> bool:
+	return not campioni_possibili(v).is_empty()
+
+func campiona(g: int, vid: int, quale := "") -> bool:
 	var v := veicolo(vid)
-	if v.is_empty() or int(v.g) != g or not puo_campionare(v):
+	if v.is_empty() or int(v.g) != g:
 		return false
-	v.comp.append({"id": _nuovo_id(), "t": "campione", "c": v.luogo})
+	var poss := campioni_possibili(v)
+	if poss.is_empty():
+		return false
+	if quale == "" or not poss.has(quale):
+		quale = poss[0]
+	v.comp.append({"id": _nuovo_id(), "t": "campione", "c": quale})
 	S.azioni_turno += 1
-	_log("%s raccoglie un campione di %s." % [_nome(g), Dati.nome_luogo(v.luogo)], g)
+	_log("%s raccoglie un campione di %s." % [_nome(g), Dati.NOMI_ESPLORABILI.get(quale, Dati.nome_luogo(quale))], g)
+	_controlla_missioni(g)
+	cambiato.emit()
+	return true
+
+## Outer Planets: un veicolo fatto solo di un carico esploratore integro si sacrifica per esplorare
+func puo_scartare_esploratore(v: Dictionary) -> bool:
+	return int(v.tempo) == 0 and v.comp.size() == 1 and v.comp[0].t == "esploratore" and not v.comp[0].get("d", false) and v.luogo != "terra"
+
+func scarta_esploratore(g: int, vid: int) -> bool:
+	var v := veicolo(vid)
+	if v.is_empty() or int(v.g) != g or not puo_scartare_esploratore(v):
+		return false
+	var l: String = v.luogo
+	S.veicoli.erase(v)
+	S.azioni_turno += 1
+	_log("%s lancia il carico esploratore su %s." % [_nome(g), Dati.nome_luogo(l)], g)
+	evento.emit({"e": "distrutto", "g": g, "v": vid, "perche": "esploratore"})
+	for mid in S.missioni.duplicate():
+		var m := Dati.missione(mid)
+		if m.tipo == "esploratore" and m.luogo == l:
+			_assegna(g, mid)
 	cambiato.emit()
 	return true
 
 func puo_rifornirsi(v: Dictionary) -> bool:
-	return v.luogo in Dati.ESPLORABILI and rivelato(v.luogo) and carta_luogo(v.luogo).get("rifornimenti", false) and int(v.tempo) == 0 and ha_lavoratore(v, true)
+	return Dati.e_esplorabile(v.luogo) and S.luoghi.has(v.luogo) and rivelato(v.luogo) and carta_luogo(v.luogo).get("rifornimenti", false) and int(v.tempo) == 0 and ha_lavoratore(v, true)
 
 func rifornisci(g: int, vid: int, n: int) -> bool:
 	var v := veicolo(vid)
@@ -1013,13 +1248,13 @@ func _soddisfa(g: int, m: Dictionary) -> bool:
 					return true
 		"campione":
 			for v in veicoli_di(g):
-				if v.luogo == "terra":
+				if v.luogo == "terra" or ha_scienziato(v):
 					for c in v.comp:
 						if c.t == "campione" and c.get("c", "") == m.luogo:
 							return true
 		"vita":
 			for v in veicoli_di(g):
-				if v.luogo == "terra":
+				if v.luogo == "terra" or ha_scienziato(v):
 					for c in v.comp:
 						if c.t == "campione" and rivelato(c.get("c", "")) and carta_luogo(c.c).get("vita", false):
 							return true
@@ -1032,10 +1267,14 @@ func _soddisfa(g: int, m: Dictionary) -> bool:
 								return true
 	return false
 
+## Outer Planets: uno scienziato in salute esamina i campioni a bordo del suo veicolo
+func ha_scienziato(v: Dictionary) -> bool:
+	return int(v.tempo) == 0 and ha_abilita(v, "scienziato")
+
 func _controlla_missioni(g: int) -> void:
 	for mid in S.missioni.duplicate():
 		var m := Dati.missione(mid)
-		if m.tipo in ["stazione", "rivela"]:
+		if m.tipo in ["stazione", "rivela", "galileo", "esploratore"]:
 			continue
 		if _soddisfa(g, m):
 			_assegna(g, mid)
@@ -1048,11 +1287,12 @@ func _controlla_stazioni() -> void:
 		if m.tipo != "stazione":
 			continue
 		var chi := []
+		var dove: Array = m.get("luoghi", [m.get("luogo", "")])
 		for g in S.giocatori.size():
 			for v in veicoli_di(g):
-				if int(v.tempo) > 0 and m.luogo != "spazio":
+				if int(v.tempo) > 0 and m.get("luogo", "") != "spazio":
 					continue
-				if (m.luogo == "spazio" and nello_spazio(v.luogo)) or v.luogo == m.luogo:
+				if (m.get("luogo", "") == "spazio" and nello_spazio(v.luogo) and v.luogo != "perso") or dove.has(v.luogo):
 					if not astronauti(v).is_empty():
 						chi.append(g)
 						break
@@ -1066,12 +1306,18 @@ func _controlla_impossibili() -> void:
 	for mid in S.missioni.duplicate():
 		var m := Dati.missione(mid)
 		var imp := false
-		if m.tipo in ["luogo", "campione", "uomo", "stazione"] and S.luoghi.has(m.get("luogo", "")):
+		if m.tipo in ["luogo", "campione", "uomo", "esploratore"] and S.luoghi.has(m.get("luogo", "")):
 			if rivelato(m.luogo) and carta_luogo(m.luogo).get("distrutto", false):
 				imp = true
 		if m.tipo == "vita":
 			imp = true
-			for l in ["luna", "marte", "venere"]:
+			for l in S.luoghi:
+				var puo_vita := false
+				for k in Dati.CARTE_LUOGO[l]:
+					if k.get("vita", false):
+						puo_vita = true
+				if not puo_vita:
+					continue
 				if not rivelato(l) or (carta_luogo(l).get("vita", false) and not carta_luogo(l).get("distrutto", false)):
 					imp = false
 		if imp:
@@ -1185,10 +1431,11 @@ func fine_turno(g: int) -> void:
 	if S.finita or g_corrente() != g:
 		return
 	occupato = true
+	S.nturno = int(S.get("nturno", 0)) + 1
 	for v in veicoli_di(g).duplicate():
 		if int(v.tempo) > 0 or not S.veicoli.has(v):
 			continue
-		for m in Dati.LUOGHI.get(v.luogo, {}).get("manovre", []):
+		for m in Dati.manovre_di(v.luogo):
 			if m.get("auto", false):
 				_log("Manovra automatica: il veicolo di %s lascia %s." % [_nome(g), Dati.nome_luogo(v.luogo)], g)
 				var da: String = v.luogo
@@ -1231,7 +1478,7 @@ func fine_anno() -> void:
 			await _sopravvivenza(g, v)
 	# 3. calendario
 	S.anno = int(S.anno) + 1
-	if int(S.anno) > Dati.ANNO_FINE:
+	if int(S.anno) > int(S.get("anno_fine", Dati.ANNO_FINE)):
 		occupato = false
 		_fine("Il calendario è finito.")
 		return
@@ -1252,6 +1499,16 @@ func fine_anno() -> void:
 				if ok and S.veicoli.has(v):
 					_arrivato(v)
 				_controlla_missioni(g)
+	# 5. rischi di fine anno (Outer Planets): colpiscono i veicoli sul luogo, anche quelli con clessidre
+	for g in S.giocatori.size():
+		for v in veicoli_di(g).duplicate():
+			if not S.veicoli.has(v):
+				continue
+			for r in Dati.LUOGHI.get(v.luogo, {}).get("fine_anno", []):
+				if not S.veicoli.has(v):
+					break
+				_log("Fine anno: il veicolo di %s in %s affronta i pericoli del luogo." % [_nome(g), Dati.nome_luogo(v.luogo)], g)
+				await _rischio(g, v, r)
 	occupato = false
 	if S.finita:
 		return

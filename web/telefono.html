@@ -59,8 +59,32 @@ let rete = null, slot = -1, gioco = null, inviato = false, D = null;
 let vista = 'agenzia';     // agenzia, negozio, assembla, veicolo, manovra, missioni, diario
 let selV = -1, scelti = new Set(), man = null, velo = null, modo = '';
 const nome0 = localStorage.getItem('le_nome') || '';
-const RAZZI = ['juno', 'atlas', 'soyuz', 'saturn'];
+const RAZZI = ['juno', 'atlas', 'soyuz', 'saturn', 'proton'];
 const CAPSULE = ['vostok', 'eagle', 'apollo', 'aldrin'];
+const SONDE = ['sonda', 'galileo'];
+// espansioni in gioco (dalla partita)
+let ATTIVE = [];
+function attiva(e) { return !e || ATTIVE.includes(e); }
+function okEsp(d) { return attiva((d || {}).esp || ''); }
+function manovreDi(l) {
+  const info = D.luoghi[l] || {};
+  if (attiva('op') && info.manovre_op) return info.manovre_op;
+  return (info.manovre || []).filter(okEsp);
+}
+function chiave(m) { return m.a + (m.aero ? '+aero' : ''); }
+function motivoManovra(S, m) {
+  if (m.fionda && !(D.fionde[m.fionda] || []).includes(S.anno)) return 'fionda verso ' + D.nomi_fionde[m.fionda] + ' non disponibile nel ' + S.anno;
+  return '';
+}
+function missione(id) { return D.missioni.find((x) => x.id === id) || (D.missioni_op || []).find((x) => x.id === id) || {}; }
+function motivoRicerca(g, a) {
+  const av = D.avanzamenti[a];
+  if (!av || !okEsp(av)) return 'non in gioco';
+  if (haAv(g, a)) return 'già tuo';
+  for (const p of av.prereq || []) if (!haAv(g, p)) return 'serve prima ' + D.avanzamenti[p].nome;
+  if ((g.gratis || 0) > 0) return (av.prereq || []).length ? 'non gratis' : '';
+  return g.soldi >= (av.costo || 10) ? '' : 'soldi insufficienti';
+}
 
 function esc(t) { return String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function anni(n) { return n === 1 ? '1 anno' : n + ' anni'; }
@@ -74,12 +98,13 @@ function imgComp(c) {
   return `img/componenti/${n}${c.d && danneggiabile ? '_d' : ''}.webp`;
 }
 function imgTipo(t, ab) {
-  if (t === 'astronauta') return `img/componenti/astronauta_${{ medico: 'yegorov', meccanico: 'aldrin', pilota: 'gagarin' }[ab] || 'gagarin'}.webp`;
+  if (t === 'astronauta') return `img/componenti/astronauta_${{ medico: 'yegorov', meccanico: 'aldrin', pilota: 'gagarin', scienziato: 'ride' }[ab] || 'gagarin'}.webp`;
   return `img/componenti/${t}.webp`;
 }
 function imgLuogo(S, l) {
   const e = S.luoghi[l];
   if (e) return e.rivelato ? `img/luoghi/${l}_${e.carta}.webp` : `img/luoghi/${l}_retro.webp`;
+  if (attiva('op') && (l === 'sorvolo_marte' || l === 'sorvolo_venere')) return `img/luoghi/${l}_op.webp`;
   return `img/luoghi/${l}.webp`;
 }
 function massa(v) { return v.comp.reduce((s, c) => s + ((D.componenti[c.t] || {}).massa || 0), 0); }
@@ -87,11 +112,23 @@ function posti(comp) { return comp.reduce((s, c) => s + ((D.componenti[c.t] || {
 function astro(comp) { return comp.filter((c) => c.t === 'astronauta').length; }
 function haAv(g, a) { return Object.prototype.hasOwnProperty.call(g.av, a); }
 function lavoratore(v, ancheAstro) {
-  return v.comp.some((c) => !c.d && (c.t === 'sonda' || CAPSULE.includes(c.t) || (ancheAstro && c.t === 'astronauta')));
+  return v.comp.some((c) => !c.d && (SONDE.includes(c.t) || CAPSULE.includes(c.t) || (ancheAstro && c.t === 'astronauta')));
+}
+function rilevatori(S, v) { return v.comp.filter((c) => (SONDE.includes(c.t) || CAPSULE.includes(c.t)) && !c.d && (c.ril ?? -1) !== (S.nturno || 0)); }
+function campioniPossibili(S, v) {
+  const r = [];
+  if (v.tempo || v.luogo === 'terra' || !lavoratore(v, true)) return r;
+  const info = D.luoghi[v.luogo] || {};
+  if (info.corpo) r.push(v.luogo);
+  if (info.campione) r.push(info.campione);
+  const en = S.luoghi.encelado;
+  if (v.luogo === 'orbita_saturno' && en && en.rivelato && D.carte_luogo.encelado[en.carta].geyser && v.comp.some((c) => c.t === 'galileo' && !c.d)) r.push('encelado');
+  return r;
 }
 function opzioniTempo(m) {
   if (m.auto) return [{ anni: 0, diff: 0 }];
   const base = m.anni || 0, d = m.diff || 0, r = [];
+  if (m.fionda) return [{ anni: base, diff: d }];
   let a = base, dd = d;
   const veloci = [];
   while (a > 0) { a = Math.ceil(a / 2); dd *= 2; if (a === base) break; veloci.push({ anni: a, diff: dd }); if (a <= 1) break; }
@@ -99,14 +136,15 @@ function opzioniTempo(m) {
   if (base >= 1 || m.opz) for (let e = 1; e <= 5; e++) r.push({ anni: base + e, diff: d });
   return r.sort((x, y) => x.anni - y.anni);
 }
-function rilevabili(v) {
+function rilevabili(S, v) {
   const r = [];
-  for (const m of (D.luoghi[v.luogo] || {}).manovre || []) {
+  for (const m of manovreDi(v.luogo)) {
     for (const x of [...(m.rischi || []), ...(m.arrivo || [])]) {
       if (x === 'rad' && !r.includes('radiazione')) r.push('radiazione');
-      else if (x.startsWith('esp:')) { const l = x.slice(4); if (l !== 'suborbitale' && !r.includes(l)) r.push(l); }
+      else if (x.startsWith('esp:')) { const l = x.slice(4); if (l !== 'suborbitale' && !r.includes(l) && S.luoghi[l]) r.push(l); }
     }
   }
+  for (const l of (D.luoghi[v.luogo] || {}).ril || []) if (!r.includes(l) && S.luoghi[l]) r.push(l);
   return r;
 }
 
@@ -169,6 +207,7 @@ function disegna() {
   }
   if (gioco.fase === 'sala') { app.innerHTML = '<h1>LEAVING EARTH</h1><div class="box">Sei seduto. Aspetta che la partita cominci: il tavolo resta sullo schermo grande, qui avrai la tua agenzia, i veicoli e tutte le scelte.</div>'; return; }
   const S = gioco.S;
+  ATTIVE = S.espansioni || [];
   let gi = -1;
   S.giocatori.forEach((g, i) => { if ((g.slot ?? i) === slot) gi = i; });
   if (gi < 0) { app.innerHTML = '<h1>LEAVING EARTH</h1><p>Posto non trovato nella partita.</p>'; return; }
@@ -202,18 +241,22 @@ function disegna() {
 
 function punti(g) {
   let t = 0;
-  for (const m of g.missioni) t += (D.missioni.find((x) => x.id === m) || {}).punti || 0;
+  for (const m of g.missioni) t += missione(m).punti || 0;
   return t - 2 * g.morti.length;
 }
 
 function pagAgenzia(S, g, gi, tocca) {
-  let h = '<h2>AVANZAMENTI</h2><p class="grigio">Tocca una carta non ricercata per ricercarla ($10).</p><div class="carte av">';
-  for (const a of D.ordine_av) {
+  const gratis = g.gratis || 0;
+  let h = '<h2>AVANZAMENTI</h2><p class="grigio">' + (gratis > 0 ? `Partenza rapida: scegli ancora ${gratis} avanzamenti gratis e senza esiti.` : 'Tocca una carta non ricercata per ricercarla ($10).') + '</p><div class="carte av">';
+  for (const a of D.ordine_av.filter((x) => okEsp(D.avanzamenti[x]))) {
     const ha = haAv(g, a);
+    const mot = motivoRicerca(g, a);
+    const puo = tocca && mot === '';
     let et = '';
     if (ha) { const n = g.av[a].length; et = n === 0 ? 'collaudato' : (n === 1 ? '1 esito' : n + ' esiti'); }
-    else if (tocca && g.soldi >= 10) et = 'ricerca $10';
-    h += `<button class="carta ${ha ? '' : 'spenta'}" ${!ha && tocca && g.soldi >= 10 ? `data-a='${JSON.stringify({ t: 'ricerca', av: a })}'` : `data-zoom="img/avanzamenti/${a}.webp"`}><img src="img/avanzamenti/${a}.webp">${et ? `<span class="et">${et}</span>` : ''}</button>`;
+    else if (puo) et = gratis > 0 ? 'gratis' : 'ricerca $' + (D.avanzamenti[a].costo || 10);
+    else if (mot.startsWith('serve prima')) et = mot;
+    h += `<button class="carta ${ha ? '' : 'spenta'}" ${!ha && puo ? `data-a='${JSON.stringify({ t: 'ricerca', av: a })}'` : `data-zoom="img/avanzamenti/${a}.webp"`}><img src="img/avanzamenti/${a}.webp">${et ? `<span class="et">${et}</span>` : ''}</button>`;
   }
   h += '</div><h2>MAGAZZINO SULLA TERRA</h2>';
   if (!g.magazzino.length) h += '<p class="grigio">Vuoto.</p>';
@@ -226,14 +269,14 @@ function pagAgenzia(S, g, gi, tocca) {
 function pagNegozio(S, g, tocca) {
   let h = '<h2>NEGOZIO</h2><p class="grigio">Tocca una carta per comprarla. Spente: serve un avanzamento che non hai.</p><div class="carte">';
   for (const t of D.negozio) {
-    if (t === 'astronauta') continue;
+    if (t === 'astronauta' || !okEsp(D.componenti[t])) continue;
     const info = D.componenti[t];
     const ok = (!info.req || haAv(g, info.req));
     const puo = tocca && ok && g.soldi >= info.costo;
     h += `<button class="carta ${ok ? '' : 'spenta'}" ${puo ? `data-a='${JSON.stringify({ t: 'compra', c: t })}'` : ''}><img src="${imgTipo(t)}"><span class="et">$${info.costo}</span></button>`;
   }
   h += '</div><h2>ASTRONAUTI ($5)</h2><div class="carte">';
-  for (const ab of ['pilota', 'medico', 'meccanico']) {
+  for (const ab of ['pilota', 'medico', 'meccanico', ...(attiva('op') ? ['scienziato'] : [])]) {
     const puo = tocca && g.soldi >= 5;
     h += `<button class="carta" ${puo ? `data-a='${JSON.stringify({ t: 'compra', c: 'astronauta', ab })}'` : ''}><img src="${imgTipo('astronauta', ab)}"><span class="et">${ab}</span></button>`;
   }
@@ -284,9 +327,10 @@ function pagVeicolo(S, g, gi, tocca) {
     h += '<button data-modo="scarica">Scarica componenti</button>';
     h += `<button data-a='${JSON.stringify({ t: 'smonta', v: v.id })}'>Smonta</button>`;
   } else {
-    const rl = rilevabili(v);
-    if (haAv(g, 'rilevamento') && lavoratore(v) && !v.tempo) for (const l of rl) h += `<button data-a='${JSON.stringify({ t: 'rileva', v: v.id, l })}'>Rileva ${esc(D.nomi_esp[l])}</button>`;
-    if ((D.luoghi[v.luogo] || {}).corpo && !v.tempo && lavoratore(v, true)) h += `<button data-a='${JSON.stringify({ t: 'campiona', v: v.id })}'>Raccogli un campione</button>`;
+    const rl = rilevabili(S, v);
+    if (haAv(g, 'rilevamento') && rilevatori(S, v).length && !v.tempo) for (const l of rl) h += `<button data-a='${JSON.stringify({ t: 'rileva', v: v.id, l })}'>Rileva ${esc(D.nomi_esp[l])}</button>`;
+    for (const q of campioniPossibili(S, v)) h += `<button data-a='${JSON.stringify({ t: 'campiona', v: v.id, q })}'>Raccogli un campione di ${esc(D.nomi_esp[q] || nomeLuogo(q))}</button>`;
+    if (!v.tempo && v.comp.length === 1 && v.comp[0].t === 'esploratore' && !v.comp[0].d) h += `<button data-a='${JSON.stringify({ t: 'esploratore', v: v.id })}'>Lancia il carico esploratore</button>`;
     const lu = S.luoghi[v.luogo];
     if (lu && lu.rivelato && D.carte_luogo[v.luogo][lu.carta].rifornimenti && !v.tempo) h += `<button data-a='${JSON.stringify({ t: 'rifornisci', v: v.id, n: 1 })}'>Raccogli un rifornimento</button>`;
     if (haAv(g, 'rendezvous') && v.luogo !== 'suborbitale') {
@@ -303,11 +347,12 @@ function pagManovra(S, g, gi, tocca) {
   const v = S.veicoli.find((x) => x.id === selV);
   if (!v || !man) return pagVeicolo(S, g, gi, tocca);
   let h = `<h2>MANOVRA DA ${esc(nomeLuogo(v.luogo).toUpperCase())}</h2>`;
-  for (const m of D.luoghi[v.luogo].manovre) {
-    h += `<button class="${man.dest === m.a ? 'sel' : ''}" data-dest="${m.a}">${esc(nomeLuogo(m.a))}<br><span class="grigio">${m.auto ? 'automatica' : 'difficoltà ' + m.diff + (m.anni ? ' · ' + anni(m.anni) : '')}</span></button>`;
+  for (const m of manovreDi(v.luogo)) {
+    const k = chiave(m), mot = motivoManovra(S, m);
+    h += `<button class="${man.dest === k ? 'sel' : ''}" data-dest="${k}" ${mot ? 'disabled' : ''}>${esc(nomeLuogo(m.a))}<br><span class="grigio">${m.auto ? 'automatica' : 'difficoltà ' + m.diff + (m.anni ? ' · ' + anni(m.anni) : '')}${m.aero ? ' · aerofrenata' : ''}${m.fionda ? (mot ? ' · ' + esc(mot) : ' · fionda') : ''}</span></button>`;
   }
   if (!man.dest) return h + '<button data-vista="veicolo">Indietro</button>';
-  const m = D.luoghi[v.luogo].manovre.find((x) => x.a === man.dest);
+  const m = manovreDi(v.luogo).find((x) => chiave(x) === man.dest);
   const opz = opzioniTempo(m);
   let diff = m.auto ? 0 : (opz.find((o) => o.anni === man.anni) || { diff: m.diff }).diff;
   if (opz.length > 1) h += '<div class="riga">' + opz.map((o) => `<button class="piccolo ${o.anni === man.anni ? 'sel' : ''}" data-anni="${o.anni}">${o.anni ? anni(o.anni) : 'subito'} · d${o.diff}</button>`).join('') + '</div>';
@@ -333,7 +378,7 @@ function pagMissioni(S) {
   let h = '<h2>MISSIONI IN GIOCO</h2><div class="carte">';
   h += S.missioni.map((m) => `<button class="carta" data-zoom="img/missioni/${m}.webp"><img src="img/missioni/${m}.webp"></button>`).join('');
   h += '</div><h2>AGENZIE</h2>';
-  for (const p of S.giocatori) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => (D.missioni.find((x) => x.id === m) || {}).nome).join(', ') || 'nessuna missione'}</span></div>`;
+  for (const p of S.giocatori) h += `<div class="box"><b>${esc(nomeAg(p.agenzia))} · ${esc(p.nome)}</b> <span class="oro">${punti(p)} punti</span><br><span class="grigio">$${p.soldi} · ${p.missioni.map((m) => missione(m).nome).join(', ') || 'nessuna missione'}</span></div>`;
   return h;
 }
 
@@ -388,8 +433,8 @@ function collega(S, g) {
   app.querySelectorAll('[data-manovra]').forEach((e) => e.onclick = () => { man = { dest: '', anni: 0, razzi: [] }; vista = 'manovra'; disegna(); });
   app.querySelectorAll('[data-dest]').forEach((e) => e.onclick = () => {
     const v = S.veicoli.find((x) => x.id === selV);
-    const m = D.luoghi[v.luogo].manovre.find((x) => x.a === e.dataset.dest);
-    man = { dest: m.a, anni: m.anni || 0, razzi: [] }; disegna();
+    const m = manovreDi(v.luogo).find((x) => chiave(x) === e.dataset.dest);
+    man = { dest: chiave(m), anni: m.anni || 0, razzi: [] }; disegna();
   });
   app.querySelectorAll('[data-anni]').forEach((e) => e.onclick = () => { man.anni = Number(e.dataset.anni); man.razzi = []; disegna(); });
   app.querySelectorAll('[data-razzo]').forEach((e) => e.onclick = () => { const id = Number(e.dataset.razzo); const i = man.razzi.indexOf(id); if (i >= 0) man.razzi.splice(i, 1); else man.razzi.push(id); disegna(); });
