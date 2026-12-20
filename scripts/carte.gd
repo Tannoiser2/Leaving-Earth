@@ -5,45 +5,70 @@ extends RefCounted
 
 const BASE := "res://assets/img/"
 
-## posizione di ogni luogo sul tavolo (in unità carta: 1 = lato di una carta luogo)
-const POS := {
-	"orbita_mercurio": Vector2(1.15, 0.0), "mercurio": Vector2(0.0, 0.0), "sorvolo_mercurio": Vector2(2.3, 0.0),
-	"radiazione": Vector2(0.0, 1.15), "sorvolo_venere": Vector2(2.3, 1.15), "orbita_venere": Vector2(3.45, 1.15), "venere": Vector2(4.6, 1.15),
-	"suborbitale": Vector2(0.0, 2.3), "interno": Vector2(2.3, 2.3), "cerere": Vector2(3.45, 2.3), "phobos": Vector2(5.75, 2.3),
-	"terra": Vector2(0.0, 3.45), "orbita_terrestre": Vector2(1.15, 3.45), "sorvolo_marte": Vector2(3.45, 3.45), "orbita_marte": Vector2(4.6, 3.45), "marte": Vector2(5.75, 3.45),
-	"sorvolo_lunare": Vector2(1.15, 4.6), "orbita_lunare": Vector2(2.3, 4.6), "luna": Vector2(3.45, 4.6),
+## disposizione del regolamento (Outer Planets + Stations), in caselle: colonna, riga e rotazione della carta
+## (gradi in senso orario, come sul tavolo vero: ogni carta guarda verso i luoghi a cui porta)
+const GRIGLIA := {
+	"nettuno": [0.5, 0, 90], "sorvolo_nettuno": [1.5, 0, 90], "sorvolo_urano": [2.5, 0, 270], "urano": [3.5, 0, 270], "saturno": [5, 0.1, 270],
+	"giove": [0, 1, 90], "europa": [1, 1, 180], "callisto": [2, 1, 180], "orbita_saturno": [4, 1, 270], "encelado": [5, 1, 270],
+	"io": [0, 2, 90], "orbita_ganimede": [1, 2, 90], "orbita_giove": [2, 2, 90], "sorvolo_saturno": [3, 2, 270], "orbita_titano": [4, 2, 270], "titano": [5, 2, 270],
+	"ganimede": [1, 3, 90], "sorvolo_giove": [2, 3, 90], "esterno": [3, 3, 0],
+	"phobos": [1, 4, 90], "sorvolo_marte": [2, 4, 90], "cerere": [3, 4, 0], "orbita_venere": [4, 4, 270], "venere": [5, 4, 270],
+	"marte": [1, 5, 90], "orbita_marte": [2, 5, 90], "interno": [3, 5, 0], "sorvolo_venere": [4, 5, 270],
+	"ciclatore_marte": [2, 6, 90], "orbita_terrestre": [3, 6, 0], "orbita_lunare": [4, 6, 270], "luna": [5, 6, 270],
+	"ciclatore_terra": [2, 7, 0], "suborbitale": [3, 7, 0], "sorvolo_lunare": [4, 7, 270],
+	"radiazione": [1.75, 8, 0], "terra": [3, 8, 0], "sorvolo_mercurio": [4.2, 8, 0], "orbita_mercurio": [5.2, 8, 0],
+	"mercurio": [5.2, 9, 0],
 }
-const DIM_TAVOLO := Vector2(6.75, 5.6)
-## Outer Planets: il sistema solare esterno a destra di quello interno
-const POS_OP := {
-	"esterno": Vector2(4.6, 2.3),
-	"giove": Vector2(5.75, 0.0), "sorvolo_giove": Vector2(5.75, 1.15), "orbita_giove": Vector2(6.9, 1.15), "callisto": Vector2(6.9, 0.0),
-	"io": Vector2(8.05, 0.0), "europa": Vector2(8.05, 1.15), "orbita_ganimede": Vector2(8.05, 2.3), "ganimede": Vector2(6.9, 2.3),
-	"sorvolo_saturno": Vector2(6.9, 3.45), "orbita_saturno": Vector2(8.05, 3.45), "saturno": Vector2(6.9, 4.6),
-	"orbita_titano": Vector2(8.05, 4.6), "titano": Vector2(8.05, 5.75), "encelado": Vector2(6.9, 5.75),
-	"sorvolo_urano": Vector2(5.75, 4.6), "urano": Vector2(4.6, 4.6), "sorvolo_nettuno": Vector2(5.75, 5.75), "nettuno": Vector2(4.6, 5.75),
-}
-const DIM_OP := Vector2(9.05, 6.75)
+const PASSO := 1.1
+## luoghi del sistema solare esterno (solo con Outer Planets)
+const ESTERNI := ["nettuno", "sorvolo_nettuno", "sorvolo_urano", "urano", "saturno", "giove", "europa", "callisto", "orbita_saturno",
+	"encelado", "io", "orbita_ganimede", "orbita_giove", "sorvolo_saturno", "orbita_titano", "titano", "ganimede", "sorvolo_giove", "esterno"]
 
 static var _pos_cache := {}
+static var _rot_cache := {}
+static var _dim_cache := Vector2.ONE
 static var _pos_chiave := "-"
+
+static func _calcola() -> void:
+	var k := ",".join(Dati.attive)
+	if k == _pos_chiave:
+		return
+	_pos_chiave = k
+	_pos_cache = {}
+	_rot_cache = {}
+	var op := Dati.attiva("op")
+	var st := Dati.attiva("st")
+	# senza Outer Planets resta la parte interna della disposizione, spostata in alto a sinistra
+	var dx := 0.0 if op else 1.0
+	var dy := 0.0 if op else 4.0
+	var mx := 0.0
+	var my := 0.0
+	for l in GRIGLIA:
+		if l in ESTERNI and not op:
+			continue
+		if l.begins_with("ciclatore") and not st:
+			continue
+		var g: Array = GRIGLIA[l]
+		var p := Vector2((float(g[0]) - dx) * PASSO, (float(g[1]) - dy) * PASSO)
+		_pos_cache[l] = p
+		_rot_cache[l] = int(g[2])
+		mx = maxf(mx, p.x)
+		my = maxf(my, p.y)
+	_dim_cache = Vector2(mx + 1.0, my + 1.0)
 
 ## posizioni dei luoghi con le espansioni in gioco
 static func pos() -> Dictionary:
-	var k := ",".join(Dati.attive)
-	if k != _pos_chiave:
-		_pos_chiave = k
-		_pos_cache = POS.duplicate()
-		if Dati.attiva("op"):
-			_pos_cache.merge(POS_OP)
-		if Dati.attiva("st"):
-			# ciclatore Marte-Terra di Stations
-			_pos_cache["ciclatore_terra"] = Vector2(1.15, 2.3)
-			_pos_cache["ciclatore_marte"] = Vector2(4.6, 0.0) if Dati.attiva("op") else Vector2(4.6, 4.6)
+	_calcola()
 	return _pos_cache
 
+## rotazione della carta di un luogo sul tavolo (gradi, senso orario)
+static func rot(l: String) -> int:
+	_calcola()
+	return int(_rot_cache.get(l, 0))
+
 static func dim() -> Vector2:
-	return DIM_OP if Dati.attiva("op") else DIM_TAVOLO
+	_calcola()
+	return _dim_cache
 
 static func esiste(p: String) -> bool:
 	return ResourceLoader.exists(p)

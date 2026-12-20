@@ -7,7 +7,7 @@ try:
     import traduci as T
 except ImportError:
     import carte_traduci as T
-from carte_traduci import carica, salva, cancella, colore_testo, scrivi, fondo_moda, maschera_luce, sfuma, a_capo, componente, danneggiato
+from carte_traduci import carica, salva, cancella, colore_testo, scrivi, fondo_moda, maschera_luce, sfuma, a_capo, componente, danneggiato, contrasto, cancella_colore
 
 NOMI = {
     'orbita_ganimede': ['ORBITA DI', 'GANIMEDE'], 'sorvolo_marte_op': ['SORVOLO', 'DI MARTE'], 'sorvolo_nettuno': ['SORVOLO', 'DI NETTUNO'],
@@ -44,8 +44,8 @@ ETICHETTE = {
 }
 # luoghi esplorabili: nome, intestazione (manovra), riquadro "inesplorato" (fronte = carta rivelata, retro = coperta)
 ESP = {
-    'ganimede': {'nome': ((138, 290, 614, 358), 'GANIMEDE'), 'testa': [((80, 390, 172, 610), ['ORBITA', 'GANIMEDE'], 270, 'c')],
-                 'nome_r': ((138, 292, 614, 356), 'GANIMEDE'), 'testa_r': [((80, 390, 172, 600), ['ORBITA', 'GANIMEDE'], 270, 'c')]},
+    'ganimede': {'nome': ((168, 290, 584, 358), 'GANIMEDE'), 'testa': [((80, 390, 172, 610), ['ORBITA', 'GANIMEDE'], 270, 'c')],
+                 'nome_r': ((152, 292, 568, 356), 'GANIMEDE'), 'testa_r': [((80, 390, 172, 600), ['ORBITA', 'GANIMEDE'], 270, 'c')]},
     'europa': {'testa': [((138, 62, 404, 108), 'ORBITA DI GIOVE', 0, 's')], 'testa_r': [((118, 66, 390, 114), 'ORBITA DI GIOVE', 0, 's')],
                'inesp': (284, 440, 484, 486)},
     'titano': {'nome': ((250, 262, 486, 318), 'TITANO'), 'testa': [((404, 58, 652, 114), 'ORBITA DI TITANO', 0, 's')],
@@ -54,8 +54,8 @@ ESP = {
     'giove': {'nome': ((150, 268, 590, 330), 'GIOVE'), 'nome_r': ((140, 266, 566, 334), 'GIOVE'), 'inesp': (286, 458, 482, 504)},
     'io': {'testa': [((404, 58, 556, 100), 'ORBITA', 0, 's'), ((404, 108, 560, 150), 'DI GIOVE', 0, 's')],
            'testa_r': [((390, 64, 544, 108), 'ORBITA', 0, 's'), ((390, 114, 548, 154), 'DI GIOVE', 0, 's')], 'inesp': (292, 452, 486, 502)},
-    'encelado': {'nome': ((122, 284, 620, 348), 'ENCELADO'), 'testa': [((400, 62, 552, 106), 'ORBITA', 0, 's'), ((400, 112, 556, 152), 'DI SATURNO', 0, 's')],
-                 'nome_r': ((104, 288, 600, 352), 'ENCELADO'), 'testa_r': [((380, 66, 528, 106), 'ORBITA', 0, 's'), ((380, 112, 532, 154), 'DI SATURNO', 0, 's')],
+    'encelado': {'nome': ((160, 284, 590, 348), 'ENCELADO'), 'testa': [((400, 62, 552, 106), 'ORBITA', 0, 's'), ((400, 112, 556, 152), 'DI SATURNO', 0, 's')],
+                 'nome_r': ((142, 288, 572, 352), 'ENCELADO'), 'testa_r': [((380, 66, 528, 106), 'ORBITA', 0, 's'), ((380, 112, 532, 154), 'DI SATURNO', 0, 's')],
                  'inesp': (284, 488, 482, 534)},
     'callisto': {'testa': [((86, 118, 128, 396), 'SORVOLO GIOVE', 270, 'c'), ((404, 58, 558, 100), 'ORBITA', 0, 's'), ((404, 106, 520, 150), 'GIOVE', 0, 's')],
                  'testa_r': [((70, 110, 116, 402), 'SORVOLO GIOVE', 270, 'c'), ((376, 62, 530, 104), 'ORBITA', 0, 's'), ((376, 110, 496, 154), 'GIOVE', 0, 's')],
@@ -94,13 +94,22 @@ def etichette(im, lista):
     for box, t, rot, al in lista:
         col = colore_testo(im, box)
         im = cancella(im, box, soglia=50, dil=3)
-        scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None)
+        col = contrasto(im, box, col)
+        scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None, margine=0.04)
     return im
 
-def nome(im, box, righe):
+## riquadri di cancellazione più larghi della scritta inglese, dove il titolo originale sborda dal riquadro di scrittura
+## (la scritta scura si toglie con la maschera dei pixel più scuri del fondo vicino, che rispetta il bordo del pianeta)
+CANC_NOME = {'ganimede': (124, 282, 664, 366), 'encelado': (96, 280, 652, 358)}
+
+def nome(im, box, righe, canc=None):
     col = colore_testo(im, box)
-    im = cancella(im, box, soglia=55, dil=4)
-    scrivi(im, box, righe, 'grassetto', col, spazio=3)
+    if canc:
+        im = maschera_alone(im, canc)
+    else:
+        im = cancella(im, box, soglia=55, dil=4)
+    col = contrasto(im, box, col)
+    scrivi(im, box, righe, 'grassetto', col, spazio=3, margine=0.07, ombra=(0, 0, 0, 140) if sum(col) > 450 else None)
     return im
 
 def riquadro(im, box, righe, allinea='s'):
@@ -122,7 +131,7 @@ def luoghi():
             im = carica(f'luoghi/{l}_{k}.webp')
             im = etichette(im, s.get('testa', []))
             if 'nome' in s:
-                im = nome(im, *s['nome'])
+                im = nome(im, *s['nome'], canc=CANC_NOME.get(l))
             for suf in ('', 'b'):
                 if f'{l}_{k}{suf}' in EFFETTI:
                     im = riquadro(im, *EFFETTI[f'{l}_{k}{suf}'])
@@ -130,7 +139,8 @@ def luoghi():
         im = carica(f'luoghi/{l}_retro.webp')
         im = etichette(im, s.get('testa_r', []))
         if 'nome_r' in s:
-            im = nome(im, *s['nome_r'])
+            c = CANC_NOME.get(l)
+            im = nome(im, *s['nome_r'], canc=(c[0] - (0 if l == 'ganimede' else 18), c[1] + 4, c[2] - 18, c[3] + 4) if c else None)
         if 'inesp' in s:
             im = riquadro(im, s['inesp'], 'INESPLORATO')
         salva(im, f'luoghi/{l}_retro.webp', 600)
@@ -180,6 +190,22 @@ DIDA_SCURA = {'campione_europa', 'galileo_europa', 'galileo_titano', 'stazione_g
               'rivela_encelado', 'rivela_europa', 'rivela_ganimede'}
 TIT_SCURO = {'campione_europa', 'lander_europa', 'esploratore_titano', 'stazione_giove', 'orbiter_giove', 'lander_encelado', 'campione_encelado',
              'lander_io', 'campione_io', 'galileo_io', 'orbiter_saturno', 'stazione_saturno', 'rivela_io', 'rivela_titano'}
+
+def maschera_alone(im, box, dil=5):
+    """titoli scuri con un alone chiaro attorno: si tolgono i pixel che si staccano dal fondo vicino in tutte e due le direzioni"""
+    import numpy as np, cv2
+    from PIL import Image
+    x0, y0, x1, y1 = [int(v) for v in box]
+    a = np.array(im)
+    lum = a[y0:y1, x0:x1].astype(np.float32).mean(axis=2)
+    fondo = cv2.medianBlur(lum.astype(np.uint8), 101).astype(np.float32)
+    m = (np.abs(lum - fondo) > 24).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    m = cv2.dilate(m, np.ones((dil * 2 + 1, dil * 2 + 1), np.uint8))
+    mask = np.zeros(a.shape[:2], np.uint8)
+    mask[y0:y1, x0:x1] = m
+    r = cv2.inpaint(cv2.cvtColor(a, cv2.COLOR_RGB2BGR), mask, 7, cv2.INPAINT_TELEA)
+    return Image.fromarray(cv2.cvtColor(r, cv2.COLOR_BGR2RGB))
 
 def maschera_scura(im, box, dil=4):
     import numpy as np, cv2

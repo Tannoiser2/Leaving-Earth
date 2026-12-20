@@ -89,9 +89,22 @@ def colore_testo(im, box, scuro=None):
     sel = reg[lum <= np.percentile(lum, 3)] if scuro else reg[lum >= np.percentile(lum, 97)]
     return tuple(int(v) for v in sel.mean(axis=0))
 
-def scrivi(im, box, righe, font='titolo', colore=(240, 230, 200), dim=None, allinea='c', spazio=0, ruota=0, interlinea=1.18, ombra=None):
+def contrasto(im, box, col, minimo=95):
+    """se la scritta si confonde col fondo (dopo la cancellazione) si passa a bianco crema o a quasi nero"""
+    f = fondo_moda(im, box)
+    lf = 0.3 * f[0] + 0.59 * f[1] + 0.11 * f[2]
+    lc = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2]
+    if abs(lf - lc) >= minimo:
+        return col
+    return (245, 240, 225) if lf < 140 else (30, 26, 22)
+
+def scrivi(im, box, righe, font='titolo', colore=(240, 230, 200), dim=None, allinea='c', spazio=0, ruota=0, interlinea=1.18, ombra=None, margine=0.0):
     """scrive le righe dentro il riquadro: il carattere più grande con cui l'inchiostro ci sta (larghezza e altezza)"""
     x0, y0, x1, y1 = box
+    if margine:
+        mx = (x1 - x0) * margine
+        my = (y1 - y0) * margine
+        x0, y0, x1, y1 = x0 + mx, y0 + my, x1 - mx, y1 - my
     if isinstance(righe, str):
         righe = righe.split('\n')
     w, h = x1 - x0, y1 - y0

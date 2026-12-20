@@ -272,7 +272,7 @@ def caratteristiche():
 
 
 # ======================================================================= luoghi (720 x 720)
-from carte_traduci import fondo_moda
+from carte_traduci import fondo_moda, contrasto
 from pannelli_luogo import pannelli as trova_pannelli
 
 def colore_scritta(im, box):
@@ -287,26 +287,57 @@ def colore_scritta(im, box):
         return tuple(int(v) for v in scuri.mean(axis=0))
     return tuple(int(v) for v in chiari.mean(axis=0))
 
-def etichetta(im, box, t, rot=0, al='s'):
+## riquadri di cancellazione più ampi di quello di scrittura (la scritta inglese sbordava), per carta e testo
+CANC_ST = {('sorvolo_venere', 'SORVOLO\nGIOVE'): (500, 118, 650, 224), ('sorvolo_mercurio', 'PERSO'): (60, 488, 118, 604),
+           ('sorvolo_mercurio', 'NOME'): (180, 256, 524, 444), ('interno', 'SORVOLO\nMERCURIO'): (436, 548, 606, 660),
+           ('cerere', 'ESTERNO'): (401, 68, 519, 112), ('terra', 'ORBITA TERRESTRE'): (386, 134, 620, 184), ('suborbitale', 'TERRA'): (396, 598, 526, 642), ('suborbitale_r', 'TERRA'): (372, 606, 502, 650), ('cerere_r', 'ESTERNO'): (385, 74, 503, 114)}
+
+def etichetta(im, box, t, rot=0, al='s', canc=None):
     col = colore_scritta(im, box)
-    im = cancella(im, box, soglia=50, dil=3)
-    scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None)
+    im = cancella(im, canc or box, soglia=50, dil=3)
+    col = contrasto(im, box, col)
+    scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None, margine=0.04)
     return im
 
-def riquadro_testo(im, box, righe, icona=0, al='s'):
+def nome_st(im, nb, righe, allinea='c', canc=None):
+    col = colore_scritta(im, nb)
+    if canc is None and allinea == 'd':
+        canc = (nb[0], nb[1], nb[2] + 10, nb[3])
+    im = cancella(im, canc or nb, soglia=55, dil=4)
+    col = contrasto(im, nb, col)
+    scrivi(im, nb, righe, 'grassetto', col, allinea=allinea, spazio=3, margine=0.06, ombra=(0, 0, 0, 140) if sum(col) > 450 else None)
+    return im
+
+def riquadro_testo(im, box, righe, icona=0, al='s', riempi_da=None, ricopri=True):
+    """riquadro dei testi: si ricopre l'interno (lasciando intatto il bordo arrotondato) e si scrive con un margine"""
     x0, y0, x1, y1 = box
-    b = (x0 + 7 + icona, y0 + 6, x1 - 7, y1 - 6)
+    w, h = x1 - x0, y1 - y0
+    bx = max(12, int(w * 0.035))
+    by = max(9, min(int(h * 0.15), 14))
+    b = (x0 + bx + icona, y0 + by, x1 - bx, y1 - by)
     f = fondo_moda(im, b)
     col = (30, 26, 22) if sum(f) / 3 > 128 else (236, 230, 220)
-    riempi(im, b, f)
-    scrivi(im, b, righe, 'mono', col, allinea=al)
+    if ricopri:
+        # un po' più del riquadro di scrittura: le scritte inglesi arrivavano fin quasi al bordo
+        riempi(im, riempi_da or (b[0] - (5 if icona else 3), b[1], x1 - bx + 1, b[3]), f)
+    tb = (b[0] + 4, b[1] + 1, b[2] - 4, b[3] - 1)
+    scrivi(im, tb, righe, 'mono', col, allinea=al)
     return im
 
 def esplora_fino(im, box, n):
+    """«esplora fino a N caratteristiche presenti»: il numero grande resta al centro, i testi ai due lati"""
     x0, y0, x1, y1 = box
-    w = x1 - x0
-    im = riquadro_testo(im, (x0, y0, x0 + int(0.46 * w), y1), ['ESPLORA', 'FINO A'], al='d')
-    im = riquadro_testo(im, (x0 + int(0.55 * w), y0, x1, y1), ['CARATT.', 'PRESENTI' if n > 1 else 'PRESENTE'])
+    w, h = x1 - x0, y1 - y0
+    bx = max(12, int(w * 0.035))
+    by = max(9, min(int(h * 0.15), 14))
+    num = (x0 + int(0.455 * w), y0 + 2, x0 + int(0.545 * w), y1 - 2)
+    cifra = im.crop(num)
+    # si ricopre tutto l'interno, poi i due testi ai lati e il numero originale al centro
+    f = fondo_moda(im, (x0 + int(0.6 * w), y0 + by, x1 - bx, y1 - by))
+    riempi(im, (x0 + bx - 2, y0 + by, x1 - bx + 1, y1 - by), f)
+    im = riquadro_testo(im, (x0, y0, x0 + int(0.44 * w), y1), ['ESPLORA', 'FINO A'], al='d', ricopri=False)
+    im = riquadro_testo(im, (x0 + int(0.56 * w), y0, x1, y1), ['CARATT.', 'PRESENTI' if n > 1 else 'PRESENTE'], ricopri=False)
+    im.paste(cifra, num[:2])
     return im
 
 FISSI_ST = {
@@ -316,7 +347,7 @@ FISSI_ST = {
         ((116, 585, 258, 668), ['CICLATORE', 'TERRA'], 0, 's'), ((386, 612, 505, 656), 'TERRA', 0, 's')]),
     'terra': ((186, 306, 416, 364), ['TERRA'], [((388, 74, 602, 120), 'SUBORBITALE', 0, 's'), ((388, 136, 604, 182), 'ORBITA TERRESTRE', 0, 's')]),
     'ciclatore_terra': ((210, 282, 496, 446), ['CICLATORE', 'TERRA'], [((176, 72, 318, 164), ['CICLATORE', 'MARTE'], 0, 'd'),
-        ((596, 128, 640, 370), 'ORBITA TERRESTRE', 90, 'c')]),
+        ((596, 128, 640, 348), 'ORBITA TERRESTRE', 90, 'c')]),
     'ciclatore_marte': ((214, 290, 490, 420), ['CICLATORE', 'MARTE'], [((60, 125, 110, 330), 'ORBITA MARTE', 270, 'c'),
         ((560, 195, 640, 335), ['CICLATORE', 'TERRA'], 90, 's'), ((118, 610, 215, 650), 'MARTE', 0, 's')]),
     'sorvolo_lunare': ((236, 296, 470, 428), ['SORVOLO', 'LUNARE'], [((556, 120, 640, 245), ['ORBITA', 'TERRESTRE'], 90, 's'),
@@ -336,7 +367,7 @@ FISSI_ST = {
     'interno': ((244, 296, 460, 440), ['TRASFERIMENTO', 'PIANETI', 'INTERNI'], [((272, 80, 390, 122), 'CERERE', 0, 'd'),
         ((68, 125, 148, 240), ['SORVOLO', 'MARTE'], 270, 's'), ((564, 128, 640, 250), ['ORBITA', 'VENERE'], 90, 's'),
         ((68, 404, 148, 512), ['ORBITA', 'MARTE'], 270, 's'), ((564, 386, 640, 500), ['SORVOLO', 'VENERE'], 90, 's'),
-        ((232, 548, 324, 592), 'PERSO', 0, 'd'), ((444, 576, 598, 656), ['SORVOLO', 'MERCURIO'], 0, 'd'), ((94, 612, 322, 656), 'ORBITA TERRESTRE', 0, 's')]),
+        ((232, 548, 324, 592), 'PERSO', 0, 'd'), ((444, 576, 584, 656), ['SORVOLO', 'MERCURIO'], 0, 'd'), ((94, 612, 322, 656), 'ORBITA TERRESTRE', 0, 's')]),
     'sorvolo_mercurio': ((184, 290, 520, 440), ['SORVOLO', 'DI MERCURIO'], [((562, 400, 636, 570), ['ORBITA', 'MERCURIO'], 90, 's'),
         ((68, 500, 112, 592), 'PERSO', 270, 'c'), ((414, 608, 578, 652), 'MERCURIO', 0, 'd')]),
     'orbita_mercurio': ((184, 300, 520, 432), ['ORBITA', 'DI MERCURIO'], [((386, 74, 492, 118), 'INTERNO', 0, 's'), ((386, 610, 552, 654), 'MERCURIO', 0, 's')]),
@@ -345,7 +376,7 @@ FISSI_ST = {
 NOME_ESP = {'luna': 'LUNA', 'marte': 'MARTE', 'venere': 'VENERE', 'cerere': 'CERERE', 'mercurio': 'MERCURIO', 'phobos': None,
             'radiazione': ['RADIAZIONE', 'SOLARE'], 'suborbitale': ['VOLO', 'SUBORBITALE']}
 TESTA = {'luna': [((104, 72, 336, 112), 'ORBITA LUNARE', 0, 's')], 'marte': [((408, 72, 616, 112), 'ORBITA MARTE', 0, 's')],
-         'venere': [((404, 68, 632, 108), 'ORBITA VENERE', 0, 's')], 'cerere': [((404, 68, 516, 108), 'ESTERNO', 0, 's'), ((404, 604, 512, 644), 'INTERNO', 0, 's')],
+         'venere': [((404, 68, 632, 108), 'ORBITA VENERE', 0, 's')], 'cerere': [((404, 70, 517, 110), 'ESTERNO', 0, 's'), ((404, 604, 512, 644), 'INTERNO', 0, 's')],
          'phobos': [((620, 120, 664, 336), 'ORBITA MARTE', 90, 'c')], 'mercurio': [((404, 72, 576, 152), ['ORBITA', 'MERCURIO'], 0, 's')],
          'radiazione': [], 'suborbitale': [((404, 68, 632, 108), 'ORBITA TERRESTRE', 0, 's'), ((408, 600, 524, 640), 'TERRA', 0, 's')]}
 DISTR = (['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE'], 64)
@@ -377,7 +408,7 @@ RETRO = {
     'luna': ([((88, 76, 324, 112), 'ORBITA LUNARE', 0, 's')], (196, 292, 400, 352), (284, 408, 480, 444)),
     'marte': ([((384, 76, 592, 112), 'ORBITA MARTE', 0, 's')], (200, 292, 392, 356), (288, 412, 480, 448)),
     'venere': ([((380, 76, 608, 112), 'ORBITA VENERE', 0, 's')], (184, 296, 412, 360), (284, 428, 480, 464)),
-    'cerere': ([((388, 76, 504, 112), 'ESTERNO', 0, 's'), ((388, 612, 500, 648), 'INTERNO', 0, 's')], (184, 296, 416, 360), (292, 412, 480, 448)),
+    'cerere': ([((388, 76, 501, 112), 'ESTERNO', 0, 's'), ((388, 612, 500, 648), 'INTERNO', 0, 's')], (184, 296, 416, 360), (292, 412, 480, 448)),
     'phobos': ([((592, 136, 640, 344), 'ORBITA MARTE', 90, 'c')], None, (284, 416, 480, 452)),
     'mercurio': ([((380, 80, 548, 156), ['ORBITA', 'MERCURIO'], 0, 's')], (136, 304, 464, 368), (284, 432, 476, 468)),
     'radiazione': ([], (112, 308, 480, 424), (280, 496, 472, 532)),
@@ -390,12 +421,11 @@ def luoghi_st():
     for l, (nb, nome, et) in FISSI_ST.items():
         im = carica(f'luoghi/st_{l}.webp')
         for box, t, rot, al in et:
-            im = etichetta(im, box, t, rot, al)
-        col = colore_scritta(im, nb)
-        im = cancella(im, nb, soglia=55, dil=4)
-        scrivi(im, nb, nome, 'grassetto', col, spazio=3)
+            k = t if isinstance(t, str) else '\n'.join(t)
+            im = etichetta(im, box, t, rot, al, canc=CANC_ST.get((l, k)))
+        im = nome_st(im, nb, nome, canc=CANC_ST.get((l, 'NOME')))
         if l == 'terra':
-            im = riquadro_testo(im, (124, 428, 650, 612), ['NIENTE AGGANCIO/SEPARAZIONE,', 'ATMOSFERA DI CO2,', 'RIPARAZIONI GRATIS A FINE ANNO,', 'NON SI CONSUMA CIBO'], icona=10)
+            im = riquadro_testo(im, (124, 428, 650, 612), ['NIENTE AGGANCIO/SEPARAZIONE,', 'ATMOSFERA DI CO2,', 'RIPARAZIONI GRATIS A FINE ANNO,', 'NON SI CONSUMA CIBO'], icona=10, riempi_da=(136, 438, 640, 610))
         salva(im, f'luoghi/st_{l}.webp', 600)
     for l, carte in PANNELLI.items():
         for k, testi in enumerate(carte):
@@ -404,37 +434,33 @@ def luoghi_st():
             pans = PANNELLI_FISSI.get(chiave) or trova_pannelli(src)
             im = carica(f'luoghi/st_{chiave}.webp')
             if l == 'suborbitale':
-                im = riquadro_testo(im, SUB_ALTO[0], SUB_ALTO[1])
+                im = riquadro_testo(im, SUB_ALTO[0], SUB_ALTO[1], riempi_da=(160, 168, 578, 250))
             # nome (davanti all'icona del pianeta, allineato a destra)
             nb = NOME_FISSO.get(chiave, 0)
             if nb == 0:
                 y0 = pans[0][1] if pans else 330
                 nb = {'mercurio': (146, y0 - 100, 494, y0 - 24), 'suborbitale': (114, 296, 530, 420)}.get(l, (190, y0 - 100, 428, y0 - 26))
             if nb and NOME_ESP[l]:
-                col = colore_scritta(im, nb)
-                im = cancella(im, nb, soglia=55, dil=4)
-                scrivi(im, nb, NOME_ESP[l], 'grassetto', col, allinea='d', spazio=3)
+                im = nome_st(im, nb, NOME_ESP[l], allinea='d')
             for box, t, rot, al in TESTA[l]:
-                im = etichetta(im, box, t, rot, al)
+                im = etichetta(im, box, t, rot, al, canc=CANC_ST.get((l, t)) if isinstance(t, str) else None)
             testi = TESTO_FISSO.get(chiave, testi)
             for box, t in zip(pans, testi):
                 if isinstance(t, int):
                     im = esplora_fino(im, box, t)
                 else:
-                    im = riquadro_testo(im, box, t[0], t[1])
+                    im = riquadro_testo(im, box, t[0], t[1], riempi_da=(158, 314, 654, 568) if chiave == 'radiazione_1' else None)
             if len(pans) != len(testi):
                 print('attenzione: riquadri', chiave, len(pans), len(testi))
             salva(im, f'luoghi/st_{chiave}.webp', 600)
         teste, nb, ib = RETRO[l]
         im = carica(f'luoghi/st_{l}_retro.webp')
         for box, t, rot, al in teste:
-            im = etichetta(im, box, t, rot, al)
+            im = etichetta(im, box, t, rot, al, canc=CANC_ST.get((l + '_r', t)) if isinstance(t, str) else None)
         if nb and NOME_ESP[l]:
-            col = colore_scritta(im, nb)
-            im = cancella(im, nb, soglia=55, dil=4)
-            scrivi(im, nb, NOME_ESP[l], 'grassetto', col, allinea='d', spazio=3)
+            im = nome_st(im, nb, NOME_ESP[l], allinea='d')
         if l == 'suborbitale':
-            im = riquadro_testo(im, SUB_ALTO_RETRO, SUB_ALTO[1])
+            im = riquadro_testo(im, SUB_ALTO_RETRO, SUB_ALTO[1], riempi_da=(140, 172, 566, 254))
         im = riquadro_testo(im, (ib[0] - 8, ib[1] - 6, ib[2] + 14, ib[3] + 6), ['INESPLORATO'])
         salva(im, f'luoghi/st_{l}_retro.webp', 600)
 
@@ -464,7 +490,7 @@ def avanzamenti_st():
         im = im.resize((720, 465), Image.LANCZOS)
         # titolo (solo se cambia) e «avanzamento»
         if av == 'sintesi':
-            tb = (276, 28, 504, 88)
+            tb = (276, 18, 546, 90)
             col = colore_scritta(im, tb)
             f = fondo_moda(im, tb)
             riempi(im, tb, f)
@@ -481,11 +507,11 @@ def avanzamenti_st():
             lb = (c['lx'][0], y0 + 2, c['lx'][1], y1 - 2)
             col = colore_scritta(im, lb)
             riempi(im, lb, fondo_moda(im, lb))
-            scrivi(im, lb, et, 'mono', col)
+            scrivi(im, lb, et, 'mono', col, dim=20)
             tb = (c['tx'][0], y0 + 4, c['tx'][1], y1 - 4)
             col = colore_scritta(im, tb)
             riempi(im, tb, fondo_moda(im, tb))
-            scrivi(im, tb, tt, 'mono', col, allinea='s')
+            scrivi(im, tb, tt, 'mono', col, allinea='s', dim=24)
         # riquadro di sinistra
         dy = c.get('dy', 0)
         rb = (6, 92, 62, 352)

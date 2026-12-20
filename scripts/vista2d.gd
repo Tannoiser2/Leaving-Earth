@@ -96,7 +96,11 @@ func _disegna(c: Control) -> void:
 		c.draw_rect(r.grow(6), Color(0, 0, 0, 0.45), true)
 		var t := _tx(Carte.luogo(R, l))
 		if t:
-			c.draw_texture_rect(t, r, false)
+			# la carta ruotata attorno al suo centro, come sul tavolo del regolamento
+			var cc := p + Vector2(LATO, LATO) / 2.0
+			c.draw_set_transform(cc, deg_to_rad(Carte.rot(l)), Vector2.ONE)
+			c.draw_texture_rect(t, Rect2(-Vector2(LATO, LATO) / 2.0, Vector2(LATO, LATO)), false)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# Stations: caratteristiche scoperte, in piccolo sotto la carta del luogo
 		if R.st() and R.S.caratt.has(l):
 			var pres: Array = R.S.caratt[l].presenti

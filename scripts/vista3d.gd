@@ -74,7 +74,7 @@ var _tavolo: MeshInstance3D
 func inquadra() -> void:
 	var d := Carte.dim()
 	bersaglio = Vector3(d.x / 2.0, 0, d.y / 2.0 + 0.1)
-	dist = 9.5 * maxf(1.0, d.x / 6.75 * 0.85)
+	dist = 9.5 * maxf(1.0, maxf(d.x, d.y * 1.2) / 6.75 * 0.85)
 	if _tavolo:
 		(_tavolo.mesh as PlaneMesh).size = Vector2(d.x + 7.0, d.y + 5.5)
 		_tavolo.position = Vector3(d.x / 2.0, -0.01, d.y / 2.0)
@@ -148,6 +148,8 @@ func _ricostruisci() -> void:
 			sotto.material_override = ms
 			sotto.position = Vector3(0, -0.009, 0)
 			mi.add_child(sotto)
+		mi.position = pos_luogo(l) + Vector3(0, 0.012, 0)
+		mi.rotation.y = -deg_to_rad(Carte.rot(l))
 		var mt := StandardMaterial3D.new()
 		mt.albedo_texture = _tx(Carte.luogo(R, l))
 		mt.roughness = 0.95
