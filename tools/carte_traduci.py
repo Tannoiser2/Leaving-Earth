@@ -444,14 +444,14 @@ ETICHETTE = {
     'cerere': [((392, 70, 512, 110), 'ESTERNO', 0, 's'), ((394, 616, 508, 657), 'INTERNO', 0, 's')],
     'marte': [((392, 78, 616, 120), 'ORBITA MARTE', 0, 's')],
     'mercurio': [((396, 58, 578, 158), ['ORBITA', 'MERCURIO'], 0, 's')],
-    'luna': [((80, 76, 326, 120), 'ORBITA LUNARE', 0, 'd')],
+    'luna': [((80, 76, 326, 126), 'ORBITA LUNARE', 0, 'd')],
     'phobos': [((602, 126, 648, 350), 'ORBITA MARTE', 90, 's')],
     'suborbitale': [((382, 78, 624, 120), 'ORBITA TERRESTRE', 0, 's'), ((386, 623, 512, 667), 'TERRA', 0, 's')],
     'venere': [((386, 78, 624, 120), 'ORBITA VENERE', 0, 's')],
 }
 # testi dei riquadri con gli effetti (lato esplorato)
 EFFETTI = {
-    'terra': ((104, 518, 606, 638), ['NIENTE AGGANCIO/SEPARAZIONE,', 'RIPARAZIONI GRATIS A FINE ANNO,', 'NON SI CONSUMANO RIFORNIMENTI']),
+    'terra': ((88, 518, 612, 638), ['NIENTE AGGANCIO/SEPARAZIONE,', 'RIPARAZIONI GRATIS A FINE ANNO,', 'NON SI CONSUMANO RIFORNIMENTI']),
     'cerere_0': ((198, 486, 594, 574), ['MINERALI PREZIOSI', 'CAMPIONE SULLA TERRA: $50']),
     'cerere_1': ((204, 486, 578, 576), ['ABBONDANTE GHIACCIO', "D'ACQUA, RIFORNIMENTI"]),
     'luna_1': ((198, 486, 562, 578), ['MINERALI PREZIOSI', 'CAMPIONE SULLA TERRA: $25']),
@@ -464,12 +464,12 @@ EFFETTI = {
     'radiazione_0': ((168, 500, 606, 642), ['RADIAZIONE DI LIVELLO 2', 'UN DADO PER ASTRONAUTA:', 'CON 2 × ANNI O MENO, INABILE']),
     'radiazione_1': ((180, 504, 608, 632), ['RADIAZIONE DI LIVELLO 1', 'UN DADO PER ASTRONAUTA:', 'CON ANNI O MENO, INABILE']),
     'radiazione_2': ((250, 504, 532, 582), ['NESSUNA RADIAZIONE', 'SIGNIFICATIVA']),
-    'suborbitale_1': ((196, 510, 620, 590), ['UN DADO PER ASTRONAUTA', 'CON 1-3: INABILE']),
-    'suborbitale_2': ((196, 510, 620, 590), ['UN DADO PER ASTRONAUTA', 'CON 1: INABILE']),
+    'suborbitale_1': ((174, 510, 620, 590), ['UN DADO PER ASTRONAUTA', 'CON 1-3: INABILE']),
+    'suborbitale_2': ((174, 510, 620, 590), ['UN DADO PER ASTRONAUTA', 'CON 1: INABILE']),
     'venere_0': ((172, 486, 606, 578), ['OCEANI DI ACQUA LIQUIDA,', 'RIFORNIMENTI DISPONIBILI']),
-    'venere_1': ((172, 486, 606, 578), ['VASTE PALUDI PIENE DI', 'VITA, RIFORNIMENTI']),
-    'venere_2': ((172, 486, 606, 578), ['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE']),
-    'venere_3': ((172, 486, 606, 578), ['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE']),
+    'venere_1': ((199, 486, 606, 578), ['VASTE PALUDI PIENE DI', 'VITA, RIFORNIMENTI']),
+    'venere_2': ((146, 486, 606, 578), ['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE']),
+    'venere_3': ((146, 486, 606, 578), ['VEICOLO DISTRUTTO DA', 'CALORE E PRESSIONE']),
 }
 SUBORB_ALTO = ((140, 160, 578, 242), ['NIENTE AGGANCIO/SEPARAZIONE,', 'NIENTE RIPARAZIONI'])
 INESPLORATO = {'cerere': (286, 504, 492, 548), 'marte': (284, 490, 490, 534), 'mercurio': (288, 494, 490, 536), 'luna': (288, 488, 492, 530),
@@ -489,6 +489,26 @@ DY_RETRO = {'luna': -13, 'venere': -14, 'marte': -10, 'suborbitale': -16, 'mercu
 def _sposta(box, dy):
     return (box[0], box[1] + dy, box[2], box[3] + dy)
 
+def cancella_alone(im, box, dil=4, soglia=24):
+    """toglie le scritte che si staccano dal fondo vicino, chiare o scure (anche bianco su luna grigia, dove la soglia fissa fallisce)"""
+    import numpy as np, cv2
+    x0, y0, x1, y1 = [int(v) for v in box]
+    a = np.array(im)
+    lum = a[y0:y1, x0:x1].astype(np.float32).mean(axis=2)
+    k = max(31, min(101, (min(x1 - x0, y1 - y0) // 2) * 2 + 61)) | 1
+    fondo = cv2.medianBlur(lum.astype(np.uint8), min(k, 101)).astype(np.float32)
+    m = (np.abs(lum - fondo) > soglia).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    m = cv2.dilate(m, np.ones((dil * 2 + 1, dil * 2 + 1), np.uint8))
+    mask = np.zeros(a.shape[:2], np.uint8)
+    mask[y0:y1, x0:x1] = m
+    r = cv2.inpaint(cv2.cvtColor(a, cv2.COLOR_RGB2BGR), mask, 7, cv2.INPAINT_TELEA)
+    return Image.fromarray(cv2.cvtColor(r, cv2.COLOR_BGR2RGB))
+
+def _allarga(box, d):
+    x0, y0, x1, y1 = box
+    return (max(0, x0 - d), max(0, y0 - d), min(719, x1 + d), min(719, y1 + d))
+
 def luogo_it(src_rel, base, effetto=None, retro=False):
     im = carica(src_rel)
     dy = DY_RETRO.get(base, 0) if retro else 0
@@ -497,12 +517,16 @@ def luogo_it(src_rel, base, effetto=None, retro=False):
             box = _sposta(box, dy)
             col = colore_testo(im, box)
             im = cancella(im, box, soglia=50, dil=3)
-            scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None)
+            im = cancella_alone(im, _allarga(box, 5), dil=3)
+            col = contrasto(im, box, col)
+            scrivi(im, box, t, 'grassetto', col, ruota=rot, allinea=al, ombra=(0, 0, 0, 150) if sum(col) > 450 else None, margine=0.04)
     if base in BOX_NOME and base != 'phobos':
         box = _sposta(BOX_NOME[base], dy)
         col = colore_testo(im, box)
         im = cancella(im, box, soglia=55, dil=4)
-        scrivi(im, box, NOMI[base], 'grassetto', col, spazio=3)
+        im = cancella_alone(im, _allarga(box, 9), dil=4)
+        col = contrasto(im, box, col)
+        scrivi(im, box, NOMI[base], 'grassetto', col, spazio=3, margine=0.06, ombra=(0, 0, 0, 140) if sum(col) > 450 else None)
     if base == 'suborbitale':
         box, t = SUBORB_ALTO
         box = _sposta(box, dy)
@@ -516,7 +540,9 @@ def luogo_it(src_rel, base, effetto=None, retro=False):
         lum = sum(f) / 3
         col = colore_testo(im, box, scuro=lum > 128)
         im = cancella(im, box, soglia=50, dil=2, fondo=f)
-        scrivi(im, box, t, 'mono', col, allinea='s')
+        # le scritte inglesi sbordavano un po' dal riquadro (soprattutto a destra)
+        im = cancella_alone(im, (box[0], box[1] - 2, box[2] + (32 if box[2] < 612 else 8), box[3] + 2), dil=2, soglia=30)
+        scrivi(im, box, t, 'mono', col, allinea='s', margine=0.02)
     if retro and base in INESPLORATO:
         box = INESPLORATO[base]
         f = fondo_moda(im, box)
